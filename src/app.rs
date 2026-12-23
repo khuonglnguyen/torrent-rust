@@ -687,24 +687,34 @@ impl MovieApp {
                 row(ui, "Thư mục lưu", &self.output_dir.display().to_string());
 
                 ui.add_space(16.0);
-                let full = egui::vec2(ui.available_width(), 28.0);
-                if ui.add(egui::Button::new("Mở thư mục tải").min_size(full)).clicked() {
-                    let _ = std::process::Command::new("xdg-open").arg(&self.output_dir).spawn();
-                }
-                if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new("Đóng")
-                                .color(Color32::WHITE)
-                                .font(theme::title_font(13.0)),
+                ui.vertical_centered(|ui| {
+                    let full = egui::vec2(ui.available_width(), 28.0);
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Mở thư mục tải").font(theme::title_font(13.0)),
+                            )
+                            .min_size(full),
                         )
-                        .fill(p.accent)
-                        .min_size(full),
-                    )
-                    .clicked()
-                {
-                    close = true;
-                }
+                        .clicked()
+                    {
+                        let _ = std::process::Command::new("xdg-open").arg(&self.output_dir).spawn();
+                    }
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Đóng")
+                                    .color(Color32::WHITE)
+                                    .font(theme::title_font(13.0)),
+                            )
+                            .fill(p.accent)
+                            .min_size(full),
+                        )
+                        .clicked()
+                    {
+                        close = true;
+                    }
+                });
             });
         if close || modal.should_close() {
             self.show_about = false;
