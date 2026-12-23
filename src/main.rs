@@ -1,6 +1,7 @@
 mod app;
 mod downloader;
 mod search;
+mod theme;
 
 use std::path::PathBuf;
 
@@ -33,6 +34,8 @@ fn main() -> anyhow::Result<()> {
             .with_inner_size([1100.0, 700.0])
             .with_min_inner_size([700.0, 400.0])
             .with_title("Movie Torrent")
+            .with_decorations(false)
+            .with_transparent(true)
             .with_app_id("movie-torrent"),
         ..Default::default()
     };
