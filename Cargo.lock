@@ -2278,6 +2278,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -3054,6 +3056,7 @@ dependencies = [
  "anyhow",
  "dirs",
  "eframe",
+ "image",
  "librqbit",
  "reqwest",
  "rfd",

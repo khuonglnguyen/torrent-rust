@@ -1,6 +1,7 @@
 //! Giao diện desktop (egui).
 
 use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -9,13 +10,40 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, RichText, Stroke};
 
 use crate::downloader::{DownloadInfo, Downloader, State};
-use crate::search::{Category, Searcher, TorrentResult, human_size};
+use crate::search::{Category, MovieDetails, Searcher, TorrentResult, human_size, title_query};
 use crate::theme::{self, Palette, SIDEBAR_WIDTH, TOOLBAR_HEIGHT};
 
 enum Msg {
     Results(Result<Vec<TorrentResult>, String>),
     Status(String),
+    Poster(String, Option<egui::ColorImage>),
+    Details(String, Result<Option<(MovieDetails, Option<egui::ColorImage>)>, String>),
 }
+
+/// Thông tin chi tiết theo khoá poster.
+enum Details {
+    Loading,
+    Ready(Box<MovieDetails>, Option<egui::TextureHandle>),
+    Missing,
+    Failed(String),
+}
+
+/// Hộp thoại chi tiết đang mở.
+struct DetailView {
+    key: Option<String>,
+    name: String,
+    torrent: Option<TorrentResult>,
+}
+
+/// Poster đã tải (hoặc đang tải / không có) theo khoá `poster_key`.
+enum Poster {
+    Loading,
+    Ready(egui::TextureHandle),
+    Missing,
+}
+
+/// Số request poster chạy song song.
+const POSTER_CONCURRENCY: usize = 6;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Tab {
@@ -54,6 +82,11 @@ pub struct MovieApp {
     last_refresh: Instant,
     confirm_remove: Option<(usize, String)>,
     show_about: bool,
+
+    posters: HashMap<String, Poster>,
+    poster_slots: Arc<tokio::sync::Semaphore>,
+    details: HashMap<String, Details>,
+    detail_view: Option<DetailView>,
 }
 
 impl MovieApp {
@@ -85,6 +118,10 @@ impl MovieApp {
             last_refresh: Instant::now() - Duration::from_secs(10),
             confirm_remove: None,
             show_about: false,
+            posters: HashMap::new(),
+            poster_slots: Arc::new(tokio::sync::Semaphore::new(POSTER_CONCURRENCY)),
+            details: HashMap::new(),
+            detail_view: None,
         })
     }
 
@@ -129,6 +166,64 @@ impl MovieApp {
         });
     }
 
+    /// Bắt đầu tải poster cho các khoá chưa có trong cache.
+    fn request_posters(&mut self, ctx: &egui::Context, keys: Vec<String>) {
+        for key in keys {
+            if self.posters.contains_key(&key) {
+                continue;
+            }
+            self.posters.insert(key.clone(), Poster::Loading);
+            let (searcher, slots, tx, ctx) =
+                (self.searcher.clone(), self.poster_slots.clone(), self.tx.clone(), ctx.clone());
+            self.handle.spawn(async move {
+                let _permit = slots.acquire_owned().await;
+                let img = match searcher.poster(&key).await {
+                    Ok(Some(bytes)) => tokio::task::spawn_blocking(move || decode_image(&bytes))
+                        .await
+                        .ok()
+                        .flatten(),
+                    _ => None,
+                };
+                let _ = tx.send(Msg::Poster(key, img));
+                ctx.request_repaint();
+            });
+        }
+    }
+
+    /// Mở hộp thoại chi tiết, tải thông tin nếu chưa có (hoặc lần trước bị lỗi).
+    fn open_details(&mut self, ctx: &egui::Context, name: String, torrent: Option<TorrentResult>) {
+        let key = match &torrent {
+            Some(t) => t.poster_key(),
+            None => title_query(&name),
+        };
+        self.detail_view = Some(DetailView { key: key.clone(), name, torrent });
+        let Some(key) = key else { return };
+        if matches!(self.details.get(&key), Some(Details::Loading | Details::Ready(..) | Details::Missing)) {
+            return;
+        }
+        self.details.insert(key.clone(), Details::Loading);
+        let (searcher, tx, ctx) = (self.searcher.clone(), self.tx.clone(), ctx.clone());
+        self.handle.spawn(async move {
+            let res = match searcher.details(&key).await {
+                Ok(Some(mut d)) => {
+                    let bytes = d.poster.take();
+                    let img = match bytes {
+                        Some(b) => tokio::task::spawn_blocking(move || decode_image(&b))
+                            .await
+                            .ok()
+                            .flatten(),
+                        None => None,
+                    };
+                    Ok(Some((d, img)))
+                }
+                Ok(None) => Ok(None),
+                Err(e) => Err(format!("{e:#}")),
+            };
+            let _ = tx.send(Msg::Details(key, res));
+            ctx.request_repaint();
+        });
+    }
+
     fn run_action<F>(&self, ctx: &egui::Context, fut: F)
     where
         F: std::future::Future<Output = anyhow::Result<()>> + Send + 'static,
@@ -142,7 +237,7 @@ impl MovieApp {
         });
     }
 
-    fn poll_messages(&mut self) {
+    fn poll_messages(&mut self, ctx: &egui::Context) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
                 Msg::Results(Ok(list)) => {
@@ -156,6 +251,30 @@ impl MovieApp {
                     self.status = format!("Lỗi tìm kiếm: {e}");
                 }
                 Msg::Status(s) => self.status = s,
+                Msg::Poster(key, img) => {
+                    let entry = match img {
+                        Some(img) => Poster::Ready(ctx.load_texture(
+                            format!("poster:{key}"),
+                            img,
+                            egui::TextureOptions::LINEAR,
+                        )),
+                        None => Poster::Missing,
+                    };
+                    self.posters.insert(key, entry);
+                }
+                Msg::Details(key, res) => {
+                    let entry = match res {
+                        Ok(Some((d, img))) => {
+                            let tex = img.map(|img| {
+                                ctx.load_texture(format!("poster-lg:{key}"), img, egui::TextureOptions::LINEAR)
+                            });
+                            Details::Ready(Box::new(d), tex)
+                        }
+                        Ok(None) => Details::Missing,
+                        Err(e) => Details::Failed(e),
+                    };
+                    self.details.insert(key, entry);
+                }
             }
         }
     }
@@ -371,7 +490,8 @@ impl MovieApp {
         const COL_SEED: f32 = 64.0;
         const COL_LEECH: f32 = 64.0;
         const COL_ACT: f32 = 92.0;
-        const ROW_H: f32 = 32.0;
+        const ROW_H: f32 = 56.0;
+        const THUMB: egui::Vec2 = egui::vec2(32.0, 48.0);
         let fixed = COL_SIZE + COL_SEED + COL_LEECH + COL_ACT;
 
         let header = |ui: &mut egui::Ui, text: &str, w: f32, align: egui::Align| {
@@ -393,7 +513,8 @@ impl MovieApp {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.add_space(12.0);
             let name_w = (ui.available_width() - fixed - 12.0).max(120.0);
-            header(ui, "Tên", name_w, egui::Align::Min);
+            ui.add_space(THUMB.x + 10.0);
+            header(ui, "Tên", name_w - THUMB.x - 10.0, egui::Align::Min);
             header(ui, "Dung lượng", COL_SIZE, egui::Align::Max);
             header(ui, "Seed", COL_SEED, egui::Align::Max);
             header(ui, "Leech", COL_LEECH, egui::Align::Max);
@@ -406,12 +527,23 @@ impl MovieApp {
         ui.add_space(2.0);
 
         let mut to_download: Option<TorrentResult> = None;
+        let mut to_open: Option<TorrentResult> = None;
+        let mut wanted_posters = Vec::new();
         let min_seeders = self.min_seeders;
+        let posters = &self.posters;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for (i, t) in self.results.iter().filter(|t| t.seeders >= min_seeders).enumerate() {
                 let width = ui.available_width();
-                let (row, _) = ui.allocate_exact_size(egui::vec2(width, ROW_H), egui::Sense::hover());
+                // Cả dòng bấm được; các nút bên trong vẽ sau nên vẫn nhận click riêng.
+                let (row, row_resp) = ui.allocate_exact_size(egui::vec2(width, ROW_H), egui::Sense::click());
+                if !ui.is_rect_visible(row) {
+                    continue;
+                }
+                if row_resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    to_open = Some(t.clone());
+                }
+                let key = t.poster_key();
                 let hovered = ui.rect_contains_pointer(row);
                 if hovered {
                     ui.painter().rect_filled(row, 6, p.row_hover);
@@ -427,6 +559,17 @@ impl MovieApp {
                 let ui = &mut row_ui;
                 ui.spacing_mut().item_spacing.x = 0.0;
                 let name_w = (ui.available_width() - fixed).max(120.0);
+                let (thumb, thumb_resp) = ui.allocate_exact_size(THUMB, egui::Sense::click());
+                let state = key.as_ref().and_then(|k| posters.get(k));
+                draw_poster(ui, thumb, state, &p);
+                if thumb_resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    to_open = Some(t.clone());
+                }
+                if let Some(k) = key.filter(|_| state.is_none()) {
+                    wanted_posters.push(k);
+                }
+                ui.add_space(10.0);
+                let name_w = name_w - THUMB.x - 10.0;
                 ui.allocate_ui_with_layout(
                     egui::vec2(name_w, ROW_H),
                     egui::Layout::left_to_right(egui::Align::Center),
@@ -439,9 +582,9 @@ impl MovieApp {
                                     .sense(egui::Sense::click()),
                             )
                             .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text(format!("{}\nNgười đăng: {}", t.name, t.username));
+                            .on_hover_text(format!("{}\nNgười đăng: {}\nBấm để xem chi tiết", t.name, t.username));
                         if link.clicked() {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(t.page_url()));
+                            to_open = Some(t.clone());
                         }
                     },
                 );
@@ -480,8 +623,12 @@ impl MovieApp {
             }
             ui.add_space(8.0);
         });
+        self.request_posters(&ctx, wanted_posters);
         if let Some(t) = to_download {
             self.start_download(&ctx, &t);
+        }
+        if let Some(t) = to_open {
+            self.open_details(&ctx, t.name.clone(), Some(t));
         }
     }
 
@@ -511,90 +658,117 @@ impl MovieApp {
 
         let session = self.downloader.session();
         let mut remove_req = None;
+        let mut to_open: Option<String> = None;
+        let mut wanted_posters = Vec::new();
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for d in &self.downloads {
                 let color = state_color(&p, d.state);
-                theme::card(ui).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("🎞").size(22.0).color(p.accent));
-                        ui.vertical(|ui| {
-                            ui.horizontal(|ui| {
-                                let w = (ui.available_width() - 80.0).max(80.0);
-                                ui.scope(|ui| {
-                                    ui.set_max_width(w);
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(&d.name).font(theme::title_font(13.5)),
-                                        )
-                                        .truncate(),
+                // Cả thẻ bấm được để xem chi tiết; các nút bên trong vẫn nhận click riêng.
+                let card = ui.scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
+                    theme::card(ui).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            let (thumb, thumb_resp) =
+                                ui.allocate_exact_size(egui::vec2(40.0, 60.0), egui::Sense::click());
+                            let key = title_query(&d.name);
+                            let state = key.as_ref().and_then(|k| self.posters.get(k));
+                            draw_poster(ui, thumb, state, &p);
+                            if thumb_resp
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .on_hover_text("Xem chi tiết phim")
+                                .clicked()
+                            {
+                                to_open = Some(d.name.clone());
+                            }
+                            if let Some(k) = key.filter(|_| state.is_none()) {
+                                wanted_posters.push(k);
+                            }
+                            ui.add_space(4.0);
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    let w = (ui.available_width() - 80.0).max(80.0);
+                                    ui.scope(|ui| {
+                                        ui.set_max_width(w);
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(&d.name).font(theme::title_font(13.5)),
+                                            )
+                                            .truncate(),
+                                        );
+                                    });
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.spacing_mut().item_spacing.x = 2.0;
+                                            if theme::icon_button(ui, "🗑", "Xoá khỏi danh sách").clicked() {
+                                                remove_req = Some((d.id, d.name.clone()));
+                                            }
+                                            match d.state {
+                                                State::Paused | State::Error => {
+                                                    if theme::icon_button(ui, "▶", "Tiếp tục").clicked() {
+                                                        self.run_action(
+                                                            &ctx,
+                                                            Downloader::resume(session.clone(), d.id),
+                                                        );
+                                                    }
+                                                }
+                                                _ => {
+                                                    if theme::icon_button(ui, "⏸", "Tạm dừng").clicked() {
+                                                        self.run_action(
+                                                            &ctx,
+                                                            Downloader::pause(session.clone(), d.id),
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                        },
                                     );
                                 });
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        ui.spacing_mut().item_spacing.x = 2.0;
-                                        if theme::icon_button(ui, "🗑", "Xoá khỏi danh sách").clicked() {
-                                            remove_req = Some((d.id, d.name.clone()));
-                                        }
-                                        match d.state {
-                                            State::Paused | State::Error => {
-                                                if theme::icon_button(ui, "▶", "Tiếp tục").clicked() {
-                                                    self.run_action(
-                                                        &ctx,
-                                                        Downloader::resume(session.clone(), d.id),
-                                                    );
-                                                }
-                                            }
-                                            _ => {
-                                                if theme::icon_button(ui, "⏸", "Tạm dừng").clicked() {
-                                                    self.run_action(
-                                                        &ctx,
-                                                        Downloader::pause(session.clone(), d.id),
-                                                    );
-                                                }
-                                            }
-                                        }
-                                    },
-                                );
-                            });
-                            ui.add_space(2.0);
-                            let bar = match d.state {
-                                State::Seeding => p.green,
-                                State::Paused => p.gray,
-                                State::Error => p.red,
-                                _ => p.accent,
-                            };
-                            theme::progress(ui, d.fraction(), bar);
-                            ui.add_space(2.0);
-                            ui.horizontal(|ui| {
-                                let small = |s: String| RichText::new(s).size(12.0).color(p.text_secondary);
-                                theme::status_dot(ui, color);
-                                ui.label(RichText::new(d.state.label()).size(12.0).color(color));
-                                ui.label(small(format!(
-                                    "·  {} / {}  ({:.1}%)",
-                                    human_size(d.progress_bytes),
-                                    human_size(d.total_bytes),
-                                    d.fraction() * 100.0
-                                )));
-                                ui.label(small(format!(
-                                    "·  ↓ {:.2} MiB/s  ↑ {:.2} MiB/s",
-                                    d.down_mbps, d.up_mbps
-                                )));
-                                ui.label(small(format!("·  {} peers", d.peers)));
-                                if let Some(eta) = &d.eta {
-                                    ui.label(small(format!("·  còn {eta}")));
+                                ui.add_space(2.0);
+                                let bar = match d.state {
+                                    State::Seeding => p.green,
+                                    State::Paused => p.gray,
+                                    State::Error => p.red,
+                                    _ => p.accent,
+                                };
+                                theme::progress(ui, d.fraction(), bar);
+                                ui.add_space(2.0);
+                                ui.horizontal(|ui| {
+                                    let small = |s: String| RichText::new(s).size(12.0).color(p.text_secondary);
+                                    theme::status_dot(ui, color);
+                                    ui.label(RichText::new(d.state.label()).size(12.0).color(color));
+                                    ui.label(small(format!(
+                                        "·  {} / {}  ({:.1}%)",
+                                        human_size(d.progress_bytes),
+                                        human_size(d.total_bytes),
+                                        d.fraction() * 100.0
+                                    )));
+                                    ui.label(small(format!(
+                                        "·  ↓ {:.2} MiB/s  ↑ {:.2} MiB/s",
+                                        d.down_mbps, d.up_mbps
+                                    )));
+                                    ui.label(small(format!("·  {} peers", d.peers)));
+                                    if let Some(eta) = &d.eta {
+                                        ui.label(small(format!("·  còn {eta}")));
+                                    }
+                                });
+                                if let Some(e) = &d.error {
+                                    ui.label(RichText::new(e).size(12.0).color(p.red));
                                 }
                             });
-                            if let Some(e) = &d.error {
-                                ui.label(RichText::new(e).size(12.0).color(p.red));
-                            }
                         });
                     });
                 });
+                if card.response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    to_open = Some(d.name.clone());
+                }
                 ui.add_space(10.0);
             }
         });
+        self.request_posters(&ctx, wanted_posters);
+        if let Some(name) = to_open {
+            self.open_details(&ctx, name, None);
+        }
         if remove_req.is_some() {
             self.confirm_remove = remove_req;
         }
@@ -649,6 +823,174 @@ impl MovieApp {
             });
         if close || modal.should_close() {
             self.confirm_remove = None;
+        }
+    }
+
+    fn ui_details(&mut self, ctx: &egui::Context) {
+        let Some(view) = &self.detail_view else { return };
+        const POSTER: egui::Vec2 = egui::vec2(200.0, 296.0);
+        let state = view.key.as_ref().and_then(|k| self.details.get(k));
+        let mut close = false;
+        let mut download = false;
+        let modal = egui::Modal::new(egui::Id::unique("movie_details"))
+            .frame(modal_frame(ctx))
+            .show(ctx, |ui| {
+                let p = Palette::of(ui);
+                ui.set_width(640.0);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 18.0;
+                    // Poster lớn; chưa có thì dùng tạm ảnh nhỏ đã tải
+                    let (rect, _) = ui.allocate_exact_size(POSTER, egui::Sense::hover());
+                    match state {
+                        Some(Details::Ready(_, Some(tex))) => {
+                            draw_poster(ui, rect, Some(&Poster::Ready(tex.clone())), &p)
+                        }
+                        _ => {
+                            let small = view.key.as_ref().and_then(|k| self.posters.get(k));
+                            draw_poster(ui, rect, small, &p);
+                            if matches!(state, Some(Details::Loading)) {
+                                egui::Spinner::new()
+                                    .size(22.0)
+                                    .paint_at(ui, egui::Rect::from_center_size(rect.center(), egui::vec2(22.0, 22.0)));
+                            }
+                        }
+                    }
+
+                    ui.vertical(|ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        match state {
+                            Some(Details::Ready(d, _)) => {
+                                ui.add(egui::Label::new(RichText::new(&d.title).font(theme::title_font(20.0))).wrap());
+                                let mut meta = Vec::new();
+                                if !d.year.is_empty() {
+                                    meta.push(d.year.clone());
+                                }
+                                meta.push(if d.is_series { "Phim bộ".into() } else { "Phim lẻ".into() });
+                                if !d.runtime.is_empty() {
+                                    meta.push(d.runtime.clone());
+                                }
+                                ui.horizontal_wrapped(|ui| {
+                                    if !d.rating.is_empty() {
+                                        ui.label(
+                                            RichText::new(format!("⭐ {}", d.rating))
+                                                .font(theme::title_font(13.0))
+                                                .color(p.orange),
+                                        );
+                                        ui.label(RichText::new("·").color(p.text_tertiary));
+                                    }
+                                    ui.label(RichText::new(meta.join("  ·  ")).size(12.5).color(p.text_secondary));
+                                });
+                                if !d.genres.is_empty() {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 4.0;
+                                        for g in &d.genres {
+                                            tag(ui, g, &p);
+                                        }
+                                    });
+                                }
+                                ui.add_space(2.0);
+                                if d.description.is_empty() {
+                                    ui.label(RichText::new("Chưa có mô tả.").italics().color(p.text_secondary));
+                                } else {
+                                    egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                                        ui.add(egui::Label::new(RichText::new(&d.description).size(13.0)).wrap());
+                                    });
+                                }
+                                ui.add_space(2.0);
+                                info_row(ui, &p, "Đạo diễn", &d.director.join(", "));
+                                info_row(ui, &p, "Diễn viên", &d.cast.join(", "));
+                                info_row(ui, &p, "Giải thưởng", &d.awards);
+                            }
+                            Some(Details::Loading) => {
+                                ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                ui.horizontal(|ui| {
+                                    ui.spinner();
+                                    ui.label(RichText::new("Đang tải thông tin phim…").color(p.text_secondary));
+                                });
+                            }
+                            Some(Details::Failed(e)) => {
+                                ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                ui.label(RichText::new(format!("Không tải được thông tin: {e}")).color(p.red));
+                            }
+                            Some(Details::Missing) | None => {
+                                ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                ui.label(
+                                    RichText::new("Không tìm thấy thông tin phim này trên IMDb.")
+                                        .color(p.text_secondary),
+                                );
+                            }
+                        }
+                    });
+                });
+
+                if let Some(t) = &view.torrent {
+                    ui.add_space(14.0);
+                    ui.separator();
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("TORRENT").font(theme::title_font(11.0)).color(p.text_secondary));
+                    ui.add(egui::Label::new(RichText::new(&t.name).size(12.5)).wrap());
+                    ui.horizontal_wrapped(|ui| {
+                        let small = |s: String| RichText::new(s).size(12.0).color(p.text_secondary);
+                        ui.label(small(human_size(t.size)));
+                        ui.label(
+                            RichText::new(format!("·  {} seed", t.seeders))
+                                .size(12.0)
+                                .color(seed_color(&p, t.seeders)),
+                        );
+                        ui.label(small(format!("·  {} leech", t.leechers)));
+                        if !t.username.is_empty() {
+                            ui.label(small(format!("·  {}", t.username)));
+                        }
+                        if t.added > 0 {
+                            ui.label(small(format!("·  {}", format_date(t.added))));
+                        }
+                    });
+                }
+
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let btn = |text: &str| egui::Button::new(RichText::new(text).font(theme::title_font(13.0))).min_size(egui::vec2(0.0, 28.0));
+                        if let Some(t) = &view.torrent {
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new("⬇ Tải").color(Color32::WHITE).font(theme::title_font(13.0)),
+                                    )
+                                    .fill(p.accent)
+                                    .min_size(egui::vec2(80.0, 28.0)),
+                                )
+                                .clicked()
+                            {
+                                download = true;
+                                close = true;
+                            }
+                            if ui.add(btn("🧲 Copy magnet")).clicked() {
+                                ui.ctx().copy_text(t.magnet());
+                            }
+                            if ui.add(btn("Trang torrent")).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(t.page_url()));
+                            }
+                        }
+                        if let Some(Details::Ready(d, _)) = state
+                            && ui.add(btn("IMDb")).clicked()
+                        {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(d.imdb_url()));
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            if ui.add(btn("Đóng")).clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                });
+            });
+        if close || modal.should_close() {
+            let view = self.detail_view.take();
+            if download && let Some(t) = view.and_then(|v| v.torrent) {
+                self.start_download(ctx, &t);
+            }
         }
     }
 
@@ -761,7 +1103,7 @@ impl eframe::App for MovieApp {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll_messages();
+        self.poll_messages(ctx);
         if self.last_refresh.elapsed() >= Duration::from_millis(500) {
             self.downloads = self.downloader.list();
             self.last_refresh = Instant::now();
@@ -832,6 +1174,7 @@ impl eframe::App for MovieApp {
 
         self.ui_confirm_remove(&ctx);
         self.ui_about(&ctx);
+        self.ui_details(&ctx);
         theme::resize_edges(&ctx, maximized);
     }
 }
@@ -864,5 +1207,92 @@ fn state_color(p: &Palette, s: State) -> Color32 {
         State::Paused => p.gray,
         State::Error => p.red,
         State::Initializing => p.orange,
+    }
+}
+
+/// Giải mã JPEG/PNG thành ảnh cho egui.
+fn decode_image(bytes: &[u8]) -> Option<egui::ColorImage> {
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let size = [img.width() as usize, img.height() as usize];
+    Some(egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()))
+}
+
+/// Vẽ poster vào `rect`; chưa có ảnh thì vẽ khung giữ chỗ.
+fn draw_poster(ui: &egui::Ui, rect: egui::Rect, state: Option<&Poster>, p: &Palette) {
+    match state {
+        Some(Poster::Ready(tex)) => {
+            egui::Image::new(tex)
+                .fit_to_exact_size(rect.size())
+                .corner_radius(4)
+                .paint_at(ui, rect);
+            ui.painter()
+                .rect_stroke(rect, 4, Stroke::new(1.0, p.separator), egui::StrokeKind::Inside);
+        }
+        _ => {
+            ui.painter().rect_filled(rect, 4, p.row_alt);
+            ui.painter()
+                .rect_stroke(rect, 4, Stroke::new(1.0, p.separator), egui::StrokeKind::Inside);
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "🎞",
+                egui::FontId::proportional(rect.width() * 0.45),
+                p.text_tertiary,
+            );
+        }
+    }
+}
+
+/// Nhãn thể loại dạng viên thuốc.
+fn tag(ui: &mut egui::Ui, text: &str, p: &Palette) {
+    egui::Frame::new()
+        .fill(p.accent.gamma_multiply(0.14))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(8, 2))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).size(11.5).color(p.accent));
+        });
+}
+
+/// Một dòng "Nhãn   giá trị" trong hộp thoại chi tiết; bỏ qua nếu trống.
+fn info_row(ui: &mut egui::Ui, p: &Palette, label: &str, value: &str) {
+    if value.is_empty() {
+        return;
+    }
+    ui.horizontal_top(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(78.0, 16.0), egui::Sense::hover());
+        ui.painter().text(
+            rect.left_top(),
+            egui::Align2::LEFT_TOP,
+            label,
+            egui::FontId::proportional(12.0),
+            p.text_secondary,
+        );
+        ui.add(egui::Label::new(RichText::new(value).size(12.0)).wrap());
+    });
+}
+
+/// Unix timestamp -> "dd/mm/yyyy" (UTC).
+fn format_date(ts: u64) -> String {
+    // Thuật toán civil-from-days của Howard Hinnant.
+    let z = (ts / 86_400) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{d:02}/{m:02}/{y}")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn format_date_utc() {
+        assert_eq!(super::format_date(0), "01/01/1970");
+        assert_eq!(super::format_date(1_712_378_383), "06/04/2024");
+        assert_eq!(super::format_date(951_782_400), "29/02/2000");
     }
 }

@@ -77,6 +77,9 @@ pub struct TorrentResult {
     pub added: u64,
     #[serde(default)]
     pub username: String,
+    /// Mã IMDb (vd "tt1160419"), nhiều torrent để trống.
+    #[serde(default)]
+    pub imdb: String,
 }
 
 impl TorrentResult {
@@ -96,6 +99,149 @@ impl TorrentResult {
     pub fn page_url(&self) -> String {
         format!("https://thepiratebay.org/description.php?id={}", self.id)
     }
+
+    /// Khoá để tra poster: mã IMDb nếu có, không thì tên phim + năm.
+    pub fn poster_key(&self) -> Option<String> {
+        let id = self.imdb.trim();
+        if id.starts_with("tt") && id.len() > 2 && id[2..].bytes().all(|b| b.is_ascii_digit()) {
+            Some(id.to_string())
+        } else {
+            title_query(&self.name)
+        }
+    }
+}
+
+/// Rút tên phim (và năm) từ tên torrent, vd
+/// "Dune.Part.Two.2024.1080p.WEBRip.x264" -> "dune part two 2024".
+pub fn title_query(name: &str) -> Option<String> {
+    const STOP: &[&str] = &[
+        "480p", "576p", "720p", "1080p", "1080i", "2160p", "4k", "uhd", "hdr", "hdr10", "dv",
+        "webrip", "web-dl", "webdl", "web", "bluray", "blu-ray", "brrip", "bdrip", "dvdrip",
+        "hdrip", "hdtv", "hdcam", "cam", "ts", "x264", "x265", "h264", "h265", "hevc", "xvid",
+        "remux", "proper", "repack", "extended", "unrated", "remastered", "imax", "complete",
+        "multi", "dual", "aac", "ac3", "dts", "yts", "yify", "rarbg",
+    ];
+    let cleaned: String = name
+        .chars()
+        .map(|c| if matches!(c, '.' | '_' | '(' | ')' | '[' | ']' | '{' | '}') { ' ' } else { c })
+        .collect();
+    let is_year = |tok: &str| {
+        tok.len() == 4
+            && tok.bytes().all(|b| b.is_ascii_digit())
+            && (1900..=2099).contains(&tok.parse::<u32>().unwrap_or(0))
+    };
+    let mut toks: Vec<&str> = Vec::new();
+    for tok in cleaned.split_whitespace() {
+        let lower = tok.to_ascii_lowercase();
+        // Tập phim: S01, S01E02, 1x02
+        let b = lower.as_bytes();
+        let is_episode = (b.len() >= 3 && b[0] == b's' && b[1].is_ascii_digit() && b[2].is_ascii_digit())
+            || (lower.contains('x')
+                && lower.split('x').count() == 2
+                && lower.split('x').all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit())));
+        if STOP.contains(&lower.as_str()) || is_episode {
+            break;
+        }
+        if tok != "-" {
+            toks.push(tok);
+        }
+    }
+    // Năm phát hành là số năm cuối cùng (không đứng đầu), vd "Blade Runner 2049 2017".
+    let (words, year) = match toks.iter().rposition(|t| is_year(t)).filter(|&i| i > 0) {
+        Some(i) => (&toks[..i], Some(toks[i])),
+        None => (&toks[..], None),
+    };
+    if words.is_empty() {
+        return None;
+    }
+    let mut q = words.join(" ").to_lowercase();
+    if let Some(y) = year {
+        q.push(' ');
+        q.push_str(y);
+    }
+    Some(q)
+}
+
+#[derive(Deserialize)]
+struct ImdbSuggest {
+    #[serde(default)]
+    d: Vec<ImdbItem>,
+}
+
+#[derive(Deserialize, Clone)]
+struct ImdbItem {
+    #[serde(default)]
+    id: String,
+    i: Option<ImdbImage>,
+    y: Option<u32>,
+    /// Tên phim
+    #[serde(default)]
+    l: String,
+    /// Diễn viên chính
+    #[serde(default)]
+    s: String,
+    /// Loại: movie, tvSeries, tvMiniSeries…
+    #[serde(default)]
+    qid: String,
+}
+
+#[derive(Deserialize, Clone)]
+struct ImdbImage {
+    #[serde(rename = "imageUrl")]
+    image_url: String,
+}
+
+/// Ảnh thu nhỏ theo chiều rộng (px) thay vì ảnh gốc vài MB.
+fn sized_url(url: &str, width: u32) -> String {
+    match url.rfind("._V1_") {
+        Some(i) => format!("{}._V1_QL75_UX{width}_.jpg", &url[..i]),
+        None => url.to_string(),
+    }
+}
+
+/// Thông tin chi tiết của một phim.
+#[derive(Clone, Debug, Default)]
+pub struct MovieDetails {
+    pub imdb_id: String,
+    pub title: String,
+    pub year: String,
+    pub rating: String,
+    pub runtime: String,
+    pub genres: Vec<String>,
+    pub director: Vec<String>,
+    pub cast: Vec<String>,
+    pub description: String,
+    pub awards: String,
+    pub is_series: bool,
+    /// Poster cỡ lớn (JPEG).
+    pub poster: Option<Vec<u8>>,
+}
+
+impl MovieDetails {
+    pub fn imdb_url(&self) -> String {
+        format!("https://www.imdb.com/title/{}/", self.imdb_id)
+    }
+}
+
+#[derive(Deserialize)]
+struct CinemetaResp {
+    meta: Option<CinemetaMeta>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct CinemetaMeta {
+    name: String,
+    #[serde(rename = "releaseInfo")]
+    release_info: String,
+    #[serde(rename = "imdbRating")]
+    imdb_rating: String,
+    runtime: String,
+    genre: Vec<String>,
+    director: Vec<String>,
+    cast: Vec<String>,
+    description: String,
+    awards: String,
 }
 
 pub struct Searcher {
@@ -125,6 +271,87 @@ impl Searcher {
     pub async fn top100(&self, cat: Category) -> Result<Vec<TorrentResult>> {
         let url = format!("{API_BASE}/precompiled/data_top100_{}.json", cat.code());
         self.fetch(&url).await
+    }
+
+    /// Tìm phim trên IMDb theo khoá từ `poster_key` (mã IMDb hoặc tên + năm).
+    async fn resolve(&self, key: &str) -> Result<Option<ImdbItem>> {
+        let first = key
+            .chars()
+            .find(|c| c.is_ascii_alphanumeric())
+            .map(|c| c.to_ascii_lowercase())
+            .unwrap_or('x');
+        let url = format!(
+            "https://v2.sg.media-imdb.com/suggestion/{first}/{}.json",
+            urlencoding::encode(key)
+        );
+        let res: ImdbSuggest = self.client.get(&url).send().await?.error_for_status()?.json().await?;
+        let year: Option<u32> = key.rsplit(' ').next().and_then(|y| y.parse().ok()).filter(|y| *y >= 1900);
+        let with_img = || res.d.iter().filter(|it| it.i.is_some() && it.id.starts_with("tt"));
+        let pick = if key.starts_with("tt") {
+            with_img().find(|it| it.id == key)
+        } else {
+            year.and_then(|y| with_img().find(|it| it.y == Some(y)))
+                .or_else(|| with_img().next())
+        };
+        Ok(pick.cloned())
+    }
+
+    async fn get_bytes(&self, url: &str) -> Result<Vec<u8>> {
+        let resp = self.client.get(url).send().await?.error_for_status()?;
+        Ok(resp.bytes().await?.to_vec())
+    }
+
+    /// Tải poster nhỏ (bytes JPEG) theo khoá từ `poster_key`.
+    pub async fn poster(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        let Some(img) = self.resolve(key).await?.and_then(|it| it.i) else {
+            return Ok(None);
+        };
+        Ok(Some(self.get_bytes(&sized_url(&img.image_url, 120)).await?))
+    }
+
+    /// Thông tin chi tiết + poster lớn, qua IMDb và Cinemeta (API công khai của Stremio).
+    pub async fn details(&self, key: &str) -> Result<Option<MovieDetails>> {
+        let Some(hit) = self.resolve(key).await? else {
+            return Ok(None);
+        };
+        let is_series = hit.qid.starts_with("tv") && hit.qid != "tvMovie";
+        let mut d = MovieDetails {
+            imdb_id: hit.id.clone(),
+            title: hit.l.clone(),
+            year: hit.y.map(|y| y.to_string()).unwrap_or_default(),
+            cast: hit.s.split(", ").filter(|s| !s.is_empty()).map(String::from).collect(),
+            is_series,
+            ..Default::default()
+        };
+        // Thử đúng loại trước, rồi loại còn lại (IMDb đôi khi phân loại khác Cinemeta).
+        let kinds = if is_series { ["series", "movie"] } else { ["movie", "series"] };
+        for kind in kinds {
+            let url = format!("https://v3-cinemeta.strem.io/meta/{kind}/{}.json", hit.id);
+            let Ok(resp) = self.client.get(&url).send().await else { continue };
+            let Ok(CinemetaResp { meta: Some(m) }) = resp.json().await else { continue };
+            if m.name.is_empty() {
+                continue;
+            }
+            d.title = m.name;
+            if !m.release_info.is_empty() {
+                d.year = m.release_info;
+            }
+            d.rating = m.imdb_rating;
+            d.runtime = m.runtime;
+            d.genres = m.genre;
+            d.director = m.director;
+            if !m.cast.is_empty() {
+                d.cast = m.cast;
+            }
+            d.description = m.description;
+            d.awards = m.awards;
+            d.is_series = kind == "series";
+            break;
+        }
+        if let Some(img) = &hit.i {
+            d.poster = self.get_bytes(&sized_url(&img.image_url, 400)).await.ok();
+        }
+        Ok(Some(d))
     }
 
     async fn fetch(&self, url: &str) -> Result<Vec<TorrentResult>> {
@@ -206,10 +433,29 @@ mod tests {
             size: 0,
             added: 0,
             username: String::new(),
+            imdb: String::new(),
         };
         let m = t.magnet();
         assert!(m.starts_with("magnet:?xt=urn:btih:ABC&dn=My%20Movie%202024"));
         assert_eq!(m.matches("&tr=").count(), TRACKERS.len());
+    }
+
+    #[test]
+    fn title_query_extracts_title_and_year() {
+        assert_eq!(title_query("Dune.Part.Two.2024.1080p.WEBRip.x264").as_deref(), Some("dune part two 2024"));
+        assert_eq!(title_query("Dune (2021) [1080p] [WEBRip] ").as_deref(), Some("dune 2021"));
+        assert_eq!(title_query("Blade Runner 2049 (2017) 2160p").as_deref(), Some("blade runner 2049 2017"));
+        assert_eq!(title_query("The.Last.of.Us.S02E03.720p.HDTV").as_deref(), Some("the last of us"));
+        assert_eq!(title_query("1917 2019 1080p").as_deref(), Some("1917 2019"));
+        assert_eq!(title_query("1080p"), None);
+    }
+
+    #[test]
+    fn sized_url_resizes() {
+        assert_eq!(
+            sized_url("https://m.media-amazon.com/images/M/ABC@._V1_.jpg", 120),
+            "https://m.media-amazon.com/images/M/ABC@._V1_QL75_UX120_.jpg"
+        );
     }
 
     #[test]
