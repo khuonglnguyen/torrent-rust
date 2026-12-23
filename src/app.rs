@@ -32,7 +32,9 @@ enum SortBy {
 }
 
 pub struct MovieApp {
-    rt: tokio::runtime::Runtime,
+    /// `Option` để có thể lấy ra và tắt runtime khi thoát app (xem `on_exit`).
+    rt: Option<tokio::runtime::Runtime>,
+    handle: tokio::runtime::Handle,
     searcher: Arc<Searcher>,
     downloader: Downloader,
     tx: Sender<Msg>,
@@ -64,7 +66,8 @@ impl MovieApp {
         let (tx, rx) = channel();
         let output_dir = downloader.output_dir.clone();
         Ok(Self {
-            rt,
+            handle: rt.handle().clone(),
+            rt: Some(rt),
             searcher: Arc::new(Searcher::new()?),
             downloader,
             tx,
@@ -100,7 +103,7 @@ impl MovieApp {
         };
         let searcher = self.searcher.clone();
         let (q, cat, tx, ctx) = (self.query.clone(), self.category, self.tx.clone(), ctx.clone());
-        self.rt.spawn(async move {
+        self.handle.spawn(async move {
             let res = if top100 {
                 searcher.top100(cat).await
             } else {
@@ -116,7 +119,7 @@ impl MovieApp {
         let (magnet, dir, tx, ctx) = (t.magnet(), self.output_dir.clone(), self.tx.clone(), ctx.clone());
         let title = t.name.clone();
         self.status = format!("Đang thêm: {title}");
-        self.rt.spawn(async move {
+        self.handle.spawn(async move {
             let msg = match Downloader::add_magnet(session, magnet, dir).await {
                 Ok(name) => format!("Đã bắt đầu tải: {name}"),
                 Err(e) => format!("Lỗi khi thêm \"{title}\": {e:#}"),
@@ -131,7 +134,7 @@ impl MovieApp {
         F: std::future::Future<Output = anyhow::Result<()>> + Send + 'static,
     {
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
-        self.rt.spawn(async move {
+        self.handle.spawn(async move {
             if let Err(e) = fut.await {
                 let _ = tx.send(Msg::Status(format!("Lỗi: {e:#}")));
             }
@@ -742,6 +745,19 @@ fn modal_frame(ctx: &egui::Context) -> egui::Frame {
 impl eframe::App for MovieApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         [0.0, 0.0, 0.0, 0.0]
+    }
+
+    fn on_exit(&mut self) {
+        // Dừng session torrent (lưu fastresume, đóng kết nối) nhưng không chờ quá lâu.
+        let session = self.downloader.session();
+        self.handle.block_on(async {
+            let _ = tokio::time::timeout(Duration::from_secs(3), session.stop()).await;
+        });
+        // Drop Runtime mặc định chờ mọi task blocking kết thúc -> treo cửa sổ.
+        // Tắt ở chế độ nền để thoát ngay.
+        if let Some(rt) = self.rt.take() {
+            rt.shutdown_background();
+        }
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
