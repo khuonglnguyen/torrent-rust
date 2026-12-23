@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Movie Torrent
+GenericName=Torrent Downloader
+Comment=Tìm và tải phim qua torrent
+Exec=movie-torrent
+Icon=movie-torrent
+Terminal=false
+Categories=Network;FileTransfer;P2P;
+Keywords=torrent;movie;phim;download;
+StartupWMClass=movie-torrent

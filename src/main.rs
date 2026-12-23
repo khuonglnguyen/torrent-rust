@@ -1,0 +1,49 @@
+mod app;
+mod downloader;
+mod search;
+
+use std::path::PathBuf;
+
+use anyhow::Context;
+
+fn default_download_dir() -> PathBuf {
+    dirs::download_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("MovieTorrent")
+}
+
+fn main() -> anyhow::Result<()> {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+
+    // Cho phép chọn thư mục lưu qua tham số dòng lệnh: movie-torrent /duong/dan
+    let output_dir = std::env::args()
+        .nth(1)
+        .map(PathBuf::from)
+        .unwrap_or_else(default_download_dir);
+
+    let downloader = rt
+        .block_on(downloader::Downloader::new(output_dir))
+        .context("Không khởi tạo được engine torrent")?;
+
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size([1100.0, 700.0])
+            .with_min_inner_size([700.0, 400.0])
+            .with_title("Movie Torrent")
+            .with_app_id("movie-torrent"),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "movie-torrent",
+        options,
+        Box::new(move |cc| {
+            let app = app::MovieApp::new(cc, rt, downloader)?;
+            Ok(Box::new(app))
+        }),
+    )
+    .map_err(|e| anyhow::anyhow!("Lỗi giao diện: {e}"))
+}

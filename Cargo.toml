@@ -1,0 +1,37 @@
+[package]
+name = "movie-torrent"
+version = "0.1.0"
+edition = "2024"
+description = "Tìm và tải phim qua torrent"
+
+[dependencies]
+anyhow = "1.0.105"
+dirs = "7.0.0"
+eframe = "0.38"
+librqbit = { version = "9.1", default-features = false, features = ["rust-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+rfd = "0.18"
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1", features = ["full"] }
+urlencoding = "2.1.3"
+
+[dev-dependencies]
+serde_json = "1.0.157"
+
+[package.metadata.deb]
+maintainer = "Movie Torrent"
+copyright = "2026"
+extended-description = "Ứng dụng desktop tìm phim trên The Pirate Bay và tải torrent trực tiếp (librqbit)."
+section = "net"
+priority = "optional"
+depends = "$auto, xdg-utils"
+assets = [
+    ["target/release/movie-torrent", "usr/bin/", "755"],
+    ["assets/movie-torrent.desktop", "usr/share/applications/", "644"],
+    ["assets/movie-torrent.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["README.md", "usr/share/doc/movie-torrent/README.md", "644"],
+]
+
+[profile.release]
+strip = true
+lto = "thin"
