@@ -51,6 +51,7 @@ pub struct MovieApp {
     downloads: Vec<DownloadInfo>,
     last_refresh: Instant,
     confirm_remove: Option<(usize, String)>,
+    show_about: bool,
 }
 
 impl MovieApp {
@@ -80,6 +81,7 @@ impl MovieApp {
             downloads: Vec::new(),
             last_refresh: Instant::now() - Duration::from_secs(10),
             confirm_remove: None,
+            show_about: false,
         })
     }
 
@@ -226,6 +228,10 @@ impl MovieApp {
                         .color(p.text_secondary),
                 );
             });
+            ui.add_space(8.0);
+            if theme::sidebar_item(ui, self.show_about, "ℹ", "Giới thiệu", None).clicked() {
+                self.show_about = true;
+            }
         });
     }
 
@@ -597,22 +603,7 @@ impl MovieApp {
         };
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::unique("confirm_remove"))
-            .frame(
-                egui::Frame::new()
-                    .fill(if ctx.global_style().visuals.dark_mode {
-                        Palette::DARK.card
-                    } else {
-                        Palette::LIGHT.card
-                    })
-                    .corner_radius(14)
-                    .inner_margin(egui::Margin::same(22))
-                    .shadow(egui::Shadow {
-                        offset: [0, 16],
-                        blur: 40,
-                        spread: 0,
-                        color: Color32::from_black_alpha(80),
-                    }),
-            )
+            .frame(modal_frame(ctx))
             .show(ctx, |ui| {
                 let p = Palette::of(ui);
                 ui.set_width(300.0);
@@ -657,6 +648,85 @@ impl MovieApp {
             self.confirm_remove = None;
         }
     }
+
+    fn ui_about(&mut self, ctx: &egui::Context) {
+        if !self.show_about {
+            return;
+        }
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::unique("about"))
+            .frame(modal_frame(ctx))
+            .show(ctx, |ui| {
+                let p = Palette::of(ui);
+                ui.set_width(300.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("🎞").size(40.0).color(p.accent));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Movie Torrent").font(theme::title_font(17.0)));
+                    ui.label(
+                        RichText::new(format!("Phiên bản {}", env!("CARGO_PKG_VERSION")))
+                            .size(12.0)
+                            .color(p.text_secondary),
+                    );
+                    ui.add_space(10.0);
+                    ui.label(RichText::new(env!("CARGO_PKG_DESCRIPTION")).size(13.0));
+                    ui.add_space(12.0);
+                });
+
+                let row = |ui: &mut egui::Ui, k: &str, v: &str| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(k).size(12.0).color(p.text_secondary));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(RichText::new(v).size(12.0)).truncate());
+                        });
+                    });
+                };
+                row(ui, "Nguồn tìm kiếm", "apibay.org");
+                row(ui, "Engine tải", "librqbit");
+                row(ui, "Giao diện", "egui / eframe");
+                row(ui, "Thư mục lưu", &self.output_dir.display().to_string());
+
+                ui.add_space(16.0);
+                let full = egui::vec2(ui.available_width(), 28.0);
+                if ui.add(egui::Button::new("Mở thư mục tải").min_size(full)).clicked() {
+                    let _ = std::process::Command::new("xdg-open").arg(&self.output_dir).spawn();
+                }
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new("Đóng")
+                                .color(Color32::WHITE)
+                                .font(theme::title_font(13.0)),
+                        )
+                        .fill(p.accent)
+                        .min_size(full),
+                    )
+                    .clicked()
+                {
+                    close = true;
+                }
+            });
+        if close || modal.should_close() {
+            self.show_about = false;
+        }
+    }
+}
+
+fn modal_frame(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::new()
+        .fill(if ctx.global_style().visuals.dark_mode {
+            Palette::DARK.card
+        } else {
+            Palette::LIGHT.card
+        })
+        .corner_radius(14)
+        .inner_margin(egui::Margin::same(22))
+        .shadow(egui::Shadow {
+            offset: [0, 16],
+            blur: 40,
+            spread: 0,
+            color: Color32::from_black_alpha(80),
+        })
 }
 
 impl eframe::App for MovieApp {
@@ -735,6 +805,7 @@ impl eframe::App for MovieApp {
             });
 
         self.ui_confirm_remove(&ctx);
+        self.ui_about(&ctx);
         theme::resize_edges(&ctx, maximized);
     }
 }
