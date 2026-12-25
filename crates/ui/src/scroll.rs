@@ -162,8 +162,8 @@ fn release_velocity(samples: &[(f64, f32)], now: f64, dt: f64) -> f32 {
 
 // Các hằng số và công thức lấy từ android.widget.OverScroller.
 const INFLEXION: f32 = 0.35;
-/// Ma sát so với Android; nhỏ hơn thì trôi xa và lâu hơn. 0,7 cho quãng trôi dài hơn khoảng 30%.
-const FRICTION_SCALE: f32 = 0.7;
+/// Ma sát so với Android; nhỏ hơn thì trôi xa và lâu hơn. 0,53 cho quãng trôi dài hơn khoảng 60%.
+const FRICTION_SCALE: f32 = 0.53;
 /// `ViewConfiguration.getScrollFriction()` × hệ số vật lý ở 160 dpi, để tính thẳng bằng dp.
 const FRICTION: f32 = FRICTION_SCALE * 0.015 * 9.80665 * 39.37 * 160.0 * 0.84;
 
@@ -288,8 +288,8 @@ mod tests {
     #[test]
     fn follows_android_fling_curve_but_longer() {
         // 267 và 3178 là quãng trôi của Android.
-        assert!((fling_distance(1200.0) / 267.0 - 1.3).abs() < 0.02);
-        assert!((fling_distance(5000.0) / 3178.0 - 1.3).abs() < 0.02);
+        assert!((fling_distance(1200.0) / 267.0 - 1.6).abs() < 0.02);
+        assert!((fling_distance(5000.0) / 3178.0 - 1.6).abs() < 0.02);
         let v = 3000.0;
         assert!(fling_position(v, 0.0).abs() < 1.0);
         assert!((fling_position(v, 60.0) - fling_distance(v)).abs() < 0.1);
