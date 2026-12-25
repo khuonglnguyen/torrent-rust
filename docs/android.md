@@ -23,7 +23,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Gradle calls `cargo ndk` itself, and always builds Rust with the release profile. By default it only builds for 64-bit phones. To add another architecture, for example for an emulator: `rustup target add x86_64-linux-android`, then `./gradlew assembleDebug -Pabis=arm64-v8a,x86_64`.
 
-For an APK to publish, use `./gradlew assembleRelease`; the result is `app/build/outputs/apk/release/app-release.apk`.
+For an APK to publish, use `./gradlew assembleRelease`; the result is `app/build/outputs/apk/release/torrent-android-<version>.apk`.
 
 Both builds are signed with the machine's own debug key (`~/.android/debug.keystore`), so APKs built on two different machines can't be installed over each other.
 

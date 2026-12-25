@@ -1,3 +1,5 @@
+import com.android.build.gradle.internal.api.BaseVariantOutputImpl
+
 plugins {
     id("com.android.application")
 }
@@ -40,6 +42,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // The file attached to GitHub releases, e.g. torrent-android-0.1.4.apk.
+    applicationVariants.matching { it.name == "release" }.all {
+        outputs.all { (this as BaseVariantOutputImpl).outputFileName = "torrent-android-$versionName.apk" }
     }
 
     sourceSets["main"].jniLibs.srcDir(jniLibs)
