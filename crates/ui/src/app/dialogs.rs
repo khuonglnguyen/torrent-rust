@@ -1,0 +1,301 @@
+//! Các hộp thoại: xác nhận xoá, chi tiết phim, giới thiệu.
+
+use eframe::egui::{self, Color32, RichText};
+use movie_torrent_core::format::{format_date, human_size};
+
+use super::widgets::{draw_poster, info_row, modal_frame, seed_color, tag};
+use super::{Details, MovieApp, Poster};
+use crate::theme::{self, Palette};
+
+impl MovieApp {
+    pub(super) fn ui_confirm_remove(&mut self, ctx: &egui::Context) {
+        let Some((id, name)) = self.confirm_remove.clone() else {
+            return;
+        };
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::unique("confirm_remove"))
+            .frame(modal_frame(ctx))
+            .show(ctx, |ui| {
+                let p = Palette::of(ui);
+                ui.set_width(300.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("🗑").size(34.0).color(p.red));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Xoá torrent này?").font(theme::title_font(15.0)));
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(&name).size(12.0).color(p.text_secondary));
+                    ui.add_space(16.0);
+
+                    let full = egui::vec2(ui.available_width(), 28.0);
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Xoá cả file đã tải")
+                                    .color(Color32::WHITE)
+                                    .font(theme::title_font(13.0)),
+                            )
+                            .fill(p.red)
+                            .min_size(full),
+                        )
+                        .clicked()
+                    {
+                        self.run_action(ctx, move |dl| async move { dl.remove(id, true).await });
+                        close = true;
+                    }
+                    if ui
+                        .add(egui::Button::new("Chỉ xoá khỏi danh sách").min_size(full))
+                        .clicked()
+                    {
+                        self.run_action(ctx, move |dl| async move { dl.remove(id, false).await });
+                        close = true;
+                    }
+                    if ui.add(egui::Button::new("Huỷ").min_size(full)).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if close || modal.should_close() {
+            self.confirm_remove = None;
+        }
+    }
+
+    pub(super) fn ui_details(&mut self, ctx: &egui::Context) {
+        let Some(view) = &self.detail_view else { return };
+        const POSTER: egui::Vec2 = egui::vec2(200.0, 296.0);
+        let state = view.key.as_ref().and_then(|k| self.details.get(k));
+        let mut close = false;
+        let mut download = false;
+        let modal = egui::Modal::new(egui::Id::unique("movie_details"))
+            .frame(modal_frame(ctx))
+            .show(ctx, |ui| {
+                let p = Palette::of(ui);
+                ui.set_width(640.0);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 18.0;
+                    // Poster lớn; chưa có thì dùng tạm ảnh nhỏ đã tải
+                    let (rect, _) = ui.allocate_exact_size(POSTER, egui::Sense::hover());
+                    match state {
+                        Some(Details::Ready(_, Some(tex))) => {
+                            draw_poster(ui, rect, Some(&Poster::Ready(tex.clone())), &p)
+                        }
+                        _ => {
+                            let small = view.key.as_ref().and_then(|k| self.posters.get(k));
+                            draw_poster(ui, rect, small, &p);
+                            if matches!(state, Some(Details::Loading)) {
+                                egui::Spinner::new()
+                                    .size(22.0)
+                                    .paint_at(ui, egui::Rect::from_center_size(rect.center(), egui::vec2(22.0, 22.0)));
+                            }
+                        }
+                    }
+
+                    ui.vertical(|ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        match state {
+                            Some(Details::Ready(d, _)) => {
+                                ui.add(egui::Label::new(RichText::new(&d.title).font(theme::title_font(20.0))).wrap());
+                                let mut meta = Vec::new();
+                                if !d.year.is_empty() {
+                                    meta.push(d.year.clone());
+                                }
+                                meta.push(if d.is_series { "Phim bộ".into() } else { "Phim lẻ".into() });
+                                if !d.runtime.is_empty() {
+                                    meta.push(d.runtime.clone());
+                                }
+                                ui.horizontal_wrapped(|ui| {
+                                    if !d.rating.is_empty() {
+                                        ui.label(
+                                            RichText::new(format!("⭐ {}", d.rating))
+                                                .font(theme::title_font(13.0))
+                                                .color(p.orange),
+                                        );
+                                        ui.label(RichText::new("·").color(p.text_tertiary));
+                                    }
+                                    ui.label(RichText::new(meta.join("  ·  ")).size(12.5).color(p.text_secondary));
+                                });
+                                if !d.genres.is_empty() {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 4.0;
+                                        for g in &d.genres {
+                                            tag(ui, g, &p);
+                                        }
+                                    });
+                                }
+                                ui.add_space(2.0);
+                                if d.description.is_empty() {
+                                    ui.label(RichText::new("Chưa có mô tả.").italics().color(p.text_secondary));
+                                } else {
+                                    egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                                        ui.add(egui::Label::new(RichText::new(&d.description).size(13.0)).wrap());
+                                    });
+                                }
+                                ui.add_space(2.0);
+                                info_row(ui, &p, "Đạo diễn", &d.director.join(", "));
+                                info_row(ui, &p, "Diễn viên", &d.cast.join(", "));
+                                info_row(ui, &p, "Giải thưởng", &d.awards);
+                            }
+                            Some(Details::Loading) => {
+                                ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                ui.horizontal(|ui| {
+                                    ui.spinner();
+                                    ui.label(RichText::new("Đang tải thông tin phim…").color(p.text_secondary));
+                                });
+                            }
+                            Some(Details::Failed(e)) => {
+                                ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                ui.label(RichText::new(format!("Không tải được thông tin: {e}")).color(p.red));
+                            }
+                            Some(Details::Missing) | None => {
+                                ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                ui.label(
+                                    RichText::new("Không tìm thấy thông tin phim này trên IMDb.")
+                                        .color(p.text_secondary),
+                                );
+                            }
+                        }
+                    });
+                });
+
+                if let Some(t) = &view.torrent {
+                    ui.add_space(14.0);
+                    ui.separator();
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("TORRENT").font(theme::title_font(11.0)).color(p.text_secondary));
+                    ui.add(egui::Label::new(RichText::new(&t.name).size(12.5)).wrap());
+                    ui.horizontal_wrapped(|ui| {
+                        let small = |s: String| RichText::new(s).size(12.0).color(p.text_secondary);
+                        ui.label(small(human_size(t.size)));
+                        ui.label(
+                            RichText::new(format!("·  {} seed", t.seeders))
+                                .size(12.0)
+                                .color(seed_color(&p, t.seeders)),
+                        );
+                        ui.label(small(format!("·  {} leech", t.leechers)));
+                        if !t.username.is_empty() {
+                            ui.label(small(format!("·  {}", t.username)));
+                        }
+                        if t.added > 0 {
+                            ui.label(small(format!("·  {}", format_date(t.added))));
+                        }
+                    });
+                }
+
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let btn = |text: &str| egui::Button::new(RichText::new(text).font(theme::title_font(13.0))).min_size(egui::vec2(0.0, 28.0));
+                        if let Some(t) = &view.torrent {
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new("⬇ Tải").color(Color32::WHITE).font(theme::title_font(13.0)),
+                                    )
+                                    .fill(p.accent)
+                                    .min_size(egui::vec2(80.0, 28.0)),
+                                )
+                                .clicked()
+                            {
+                                download = true;
+                                close = true;
+                            }
+                            if ui.add(btn("🧲 Copy magnet")).clicked() {
+                                ui.ctx().copy_text(t.magnet());
+                            }
+                            if ui.add(btn("Trang torrent")).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(t.page_url()));
+                            }
+                        }
+                        if let Some(Details::Ready(d, _)) = state
+                            && ui.add(btn("IMDb")).clicked()
+                        {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(d.imdb_url()));
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            if ui.add(btn("Đóng")).clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                });
+            });
+        if close || modal.should_close() {
+            let view = self.detail_view.take();
+            if download && let Some(t) = view.and_then(|v| v.torrent) {
+                self.start_download(ctx, &t);
+            }
+        }
+    }
+
+    pub(super) fn ui_about(&mut self, ctx: &egui::Context) {
+        if !self.show_about {
+            return;
+        }
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::unique("about"))
+            .frame(modal_frame(ctx))
+            .show(ctx, |ui| {
+                let p = Palette::of(ui);
+                ui.set_width(300.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("🎞").size(40.0).color(p.accent));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Movie Torrent").font(theme::title_font(17.0)));
+                    ui.label(
+                        RichText::new(format!("Phiên bản {}", env!("CARGO_PKG_VERSION")))
+                            .size(12.0)
+                            .color(p.text_secondary),
+                    );
+                    ui.add_space(10.0);
+                    ui.label(RichText::new(env!("CARGO_PKG_DESCRIPTION")).size(13.0));
+                    ui.add_space(12.0);
+                });
+
+                let row = |ui: &mut egui::Ui, k: &str, v: &str| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(k).size(12.0).color(p.text_secondary));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(RichText::new(v).size(12.0)).truncate());
+                        });
+                    });
+                };
+                row(ui, "Nguồn tìm kiếm", "apibay.org");
+                row(ui, "Engine tải", "librqbit");
+                row(ui, "Giao diện", "egui / eframe");
+                row(ui, "Thư mục lưu", &self.output_dir.display().to_string());
+
+                ui.add_space(16.0);
+                ui.vertical_centered(|ui| {
+                    let full = egui::vec2(ui.available_width(), 28.0);
+                    if self.platform.has_folders()
+                        && ui.add(
+                            egui::Button::new(
+                                RichText::new("Mở thư mục tải").font(theme::title_font(13.0)),
+                            )
+                            .min_size(full),
+                        )
+                        .clicked()
+                    {
+                        self.platform.open_dir(&self.output_dir);
+                    }
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Đóng")
+                                    .color(Color32::WHITE)
+                                    .font(theme::title_font(13.0)),
+                            )
+                            .fill(p.accent)
+                            .min_size(full),
+                        )
+                        .clicked()
+                    {
+                        close = true;
+                    }
+                });
+            });
+        if close || modal.should_close() {
+            self.show_about = false;
+        }
+    }
+}

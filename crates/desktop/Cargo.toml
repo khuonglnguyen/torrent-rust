@@ -1,0 +1,28 @@
+[package]
+name = "movie-torrent"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+dirs = "7.0.0"
+eframe = { workspace = true, default-features = true }
+movie-torrent-core.workspace = true
+movie-torrent-ui.workspace = true
+rfd = "0.18"
+tokio.workspace = true
+
+[package.metadata.deb]
+maintainer = "Movie Torrent"
+copyright = "2026"
+extended-description = "Ứng dụng desktop tìm phim trên The Pirate Bay và tải torrent trực tiếp (librqbit)."
+section = "net"
+priority = "optional"
+depends = "$auto, xdg-utils"
+assets = [
+    ["target/release/movie-torrent", "usr/bin/", "755"],
+    ["../../assets/movie-torrent.desktop", "usr/share/applications/", "644"],
+    ["../../assets/movie-torrent.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../README.md", "usr/share/doc/movie-torrent/README.md", "644"],
+]

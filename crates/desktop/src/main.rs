@@ -1,11 +1,10 @@
-mod app;
-mod downloader;
-mod search;
-mod theme;
+mod platform;
 
 use std::path::PathBuf;
 
 use anyhow::Context;
+use movie_torrent_core::downloader::{Downloader, DownloaderConfig};
+use movie_torrent_ui::MovieApp;
 
 fn default_download_dir() -> PathBuf {
     dirs::download_dir()
@@ -26,7 +25,10 @@ fn main() -> anyhow::Result<()> {
         .unwrap_or_else(default_download_dir);
 
     let downloader = rt
-        .block_on(downloader::Downloader::new(output_dir))
+        .block_on(Downloader::new(DownloaderConfig {
+            output_dir: output_dir.clone(),
+            state_dir: None,
+        }))
         .context("Không khởi tạo được engine torrent")?;
 
     let options = eframe::NativeOptions {
@@ -44,7 +46,7 @@ fn main() -> anyhow::Result<()> {
         "movie-torrent",
         options,
         Box::new(move |cc| {
-            let app = app::MovieApp::new(cc, rt, downloader)?;
+            let app = MovieApp::new(cc, rt, downloader, output_dir, Box::new(platform::Desktop))?;
             Ok(Box::new(app))
         }),
     )

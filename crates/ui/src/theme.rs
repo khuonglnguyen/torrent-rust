@@ -7,6 +7,8 @@ use eframe::egui::{
     Sense, Shadow, Stroke, StrokeKind, TextStyle, Ui, Vec2, ViewportCommand,
 };
 
+use crate::platform::UiFonts;
+
 /// Bảng màu theo chế độ sáng / tối của macOS.
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -78,6 +80,17 @@ impl Palette {
     }
 }
 
+/// Khung cửa sổ mà app phải tự vẽ.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WindowChrome {
+    /// Cửa sổ nổi: bo góc, kéo mép để đổi kích thước.
+    Floating,
+    /// Cửa sổ phóng to.
+    Maximized,
+    /// Toàn màn hình, không có khái niệm cửa sổ (Android).
+    None,
+}
+
 pub const WINDOW_RADIUS: u8 = 12;
 pub const SIDEBAR_WIDTH: f32 = 220.0;
 pub const TOOLBAR_HEIGHT: f32 = 52.0;
@@ -93,8 +106,8 @@ pub fn title_font(size: f32) -> FontId {
 
 // ---------------------------------------------------------------- setup
 
-pub fn setup(ctx: &egui::Context) {
-    setup_fonts(ctx);
+pub fn setup(ctx: &egui::Context, ui_fonts: UiFonts) {
+    setup_fonts(ctx, ui_fonts);
     ctx.set_visuals_of(egui::Theme::Light, visuals(Palette::LIGHT, false));
     ctx.set_visuals_of(egui::Theme::Dark, visuals(Palette::DARK, true));
     ctx.all_styles_mut(|style| {
@@ -171,24 +184,7 @@ fn visuals(p: Palette, dark: bool) -> egui::Visuals {
     v
 }
 
-fn setup_fonts(ctx: &egui::Context) {
-    const REGULAR: &[&str] = &[
-        "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
-        "/usr/share/fonts/truetype/inter/Inter-Regular.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    ];
-    const BOLD: &[&str] = &[
-        "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf",
-        "/usr/share/fonts/truetype/inter/Inter-SemiBold.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSans-SemiBold.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
-        "/usr/share/fonts/truetype/ubuntu/Ubuntu-M.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    ];
-    let load = |list: &[&str]| list.iter().find_map(|p| std::fs::read(p).ok());
-
+fn setup_fonts(ctx: &egui::Context, ui_fonts: UiFonts) {
     let mut fonts = egui::FontDefinitions::default();
     let defaults = fonts
         .families
@@ -196,7 +192,7 @@ fn setup_fonts(ctx: &egui::Context) {
         .cloned()
         .unwrap_or_default();
 
-    if let Some(bytes) = load(REGULAR) {
+    if let Some(bytes) = ui_fonts.regular {
         fonts
             .font_data
             .insert("ui".into(), Arc::new(egui::FontData::from_owned(bytes)));
@@ -212,7 +208,7 @@ fn setup_fonts(ctx: &egui::Context) {
             .push("ui".into());
     }
     let mut bold_family = Vec::new();
-    if let Some(bytes) = load(BOLD) {
+    if let Some(bytes) = ui_fonts.bold {
         fonts
             .font_data
             .insert("ui-bold".into(), Arc::new(egui::FontData::from_owned(bytes)));
@@ -233,10 +229,10 @@ fn setup_fonts(ctx: &egui::Context) {
 // ---------------------------------------------------------------- cửa sổ
 
 /// Vẽ nền cửa sổ bo góc (cửa sổ không viền, trong suốt).
-pub fn paint_window(ui: &Ui, maximized: bool) -> Rect {
+pub fn paint_window(ui: &Ui, chrome: WindowChrome) -> Rect {
     let p = Palette::of(ui);
     let rect = ui.ctx().content_rect();
-    let r = if maximized { 0 } else { WINDOW_RADIUS };
+    let r = if chrome == WindowChrome::Floating { WINDOW_RADIUS } else { 0 };
     let painter = ui.painter();
     painter.rect_filled(rect, r, p.content);
     let sidebar = Rect::from_min_max(rect.min, Pos2::new(rect.left() + SIDEBAR_WIDTH, rect.bottom()));
@@ -249,7 +245,7 @@ pub fn paint_window(ui: &Ui, maximized: bool) -> Rect {
         [sidebar.right_top(), sidebar.right_bottom()],
         Stroke::new(1.0, p.separator),
     );
-    if !maximized {
+    if chrome == WindowChrome::Floating {
         painter.rect_stroke(
             rect,
             r,
@@ -265,7 +261,7 @@ pub fn paint_window(ui: &Ui, maximized: bool) -> Rect {
 }
 
 /// Ba nút đèn giao thông: đóng / thu nhỏ / phóng to.
-pub fn traffic_lights(ui: &mut Ui, maximized: bool) {
+pub fn traffic_lights(ui: &mut Ui, chrome: WindowChrome) {
     let d = 12.0;
     let gap = 8.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(d * 3.0 + gap * 2.0, d), Sense::hover());
@@ -313,7 +309,7 @@ pub fn traffic_lights(ui: &mut Ui, maximized: bool) {
             let cmd = match i {
                 0 => ViewportCommand::Close,
                 1 => ViewportCommand::Minimized(true),
-                _ => ViewportCommand::Maximized(!maximized),
+                _ => ViewportCommand::Maximized(chrome != WindowChrome::Maximized),
             };
             ui.ctx().send_viewport_cmd(cmd);
         }
@@ -321,19 +317,22 @@ pub fn traffic_lights(ui: &mut Ui, maximized: bool) {
 }
 
 /// Vùng trống trên thanh công cụ: kéo để di chuyển, nhấp đúp để phóng to.
-pub fn drag_region(ui: &mut Ui, rect: Rect, maximized: bool) {
+pub fn drag_region(ui: &mut Ui, rect: Rect, chrome: WindowChrome) {
+    if chrome == WindowChrome::None {
+        return;
+    }
     let resp = ui.interact(rect, ui.scope_id().with("drag_region"), Sense::click_and_drag());
     if resp.double_clicked() {
-        ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+        ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(chrome != WindowChrome::Maximized));
     } else if resp.drag_started_by(egui::PointerButton::Primary) {
         ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
     }
 }
 
 /// Cho phép kéo mép cửa sổ để đổi kích thước (vì đã tắt viền hệ thống).
-pub fn resize_edges(ctx: &egui::Context, maximized: bool) {
+pub fn resize_edges(ctx: &egui::Context, chrome: WindowChrome) {
     use egui::{CursorIcon as C, ResizeDirection as D};
-    if maximized {
+    if chrome != WindowChrome::Floating {
         return;
     }
     let rect = ctx.content_rect();

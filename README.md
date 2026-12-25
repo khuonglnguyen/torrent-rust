@@ -21,12 +21,17 @@ cargo build --release
 
 ## Cấu trúc
 
-| File | Vai trò |
+Project là một Cargo workspace; phần dùng chung tách khỏi phần riêng của từng nền tảng.
+
+| Crate | Vai trò |
 |---|---|
-| `src/search.rs` | Gọi apibay.org, parse kết quả, tạo magnet link |
-| `src/downloader.rs` | Engine tải dùng `librqbit` |
-| `src/app.rs` | Giao diện `egui` |
-| `src/main.rs` | Khởi tạo tokio runtime, engine và cửa sổ |
+| `crates/core` | Tìm kiếm (apibay.org, IMDb) và engine tải `librqbit`. Không có giao diện, không gắn với hệ điều hành |
+| `crates/ui` | Giao diện `egui`; gọi hệ điều hành qua trait `Platform` |
+| `crates/desktop` | Bản Ubuntu: cửa sổ, font hệ thống, chọn và mở thư mục, đóng gói `.deb` |
+
+Đóng gói: `cargo deb -p movie-torrent`. Chạy test: `cargo test --workspace`.
+
+Muốn làm bản Android, xem [docs/android.md](docs/android.md).
 
 ## Lưu ý
 

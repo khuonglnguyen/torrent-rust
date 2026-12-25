@@ -1,12 +1,14 @@
 //! Engine tải torrent, dùng librqbit (BitTorrent viết bằng Rust).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Result;
 use librqbit::api::TorrentIdOrHash;
+use librqbit::dht::DhtPersistenceConfig;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, Session, SessionOptions,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, Session, SessionOptions,
     SessionPersistenceConfig, TorrentStatsState,
 };
 
@@ -56,44 +58,67 @@ impl DownloadInfo {
     }
 }
 
+/// Các đường dẫn mà ứng dụng cung cấp cho engine.
+#[derive(Clone, Debug)]
+pub struct DownloaderConfig {
+    /// Thư mục lưu phim mặc định.
+    pub output_dir: PathBuf,
+    /// Nơi lưu danh sách torrent, fastresume và DHT. `None`: dùng thư mục mặc định theo
+    /// hệ điều hành. Trên Android không có mặc định nên bắt buộc phải truyền
+    /// (`Context.getFilesDir()`).
+    pub state_dir: Option<PathBuf>,
+}
+
+fn session_options(state_dir: Option<&Path>) -> SessionOptions {
+    SessionOptions {
+        // Lưu danh sách torrent để mở lại app vẫn tải tiếp.
+        persistence: Some(SessionPersistenceConfig::Json {
+            folder: state_dir.map(|d| d.join("session")),
+        }),
+        dht: Some(DhtSessionConfig {
+            persistence: Some(DhtPersistenceConfig {
+                config_filename: state_dir.map(|d| d.join("dht.json")),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        fastresume: true,
+        ..Default::default()
+    }
+}
+
+/// Engine tải. Clone rẻ (dùng chung một session), có thể đưa vào tác vụ nền.
+#[derive(Clone)]
 pub struct Downloader {
     session: Arc<Session>,
-    pub output_dir: PathBuf,
 }
 
 impl Downloader {
     /// Phải gọi bên trong tokio runtime.
-    pub async fn new(output_dir: PathBuf) -> Result<Self> {
-        std::fs::create_dir_all(&output_dir)?;
-        let opts = SessionOptions {
-            // Lưu danh sách torrent để mở lại app vẫn tải tiếp.
-            persistence: Some(SessionPersistenceConfig::Json { folder: None }),
-            fastresume: true,
-            ..Default::default()
-        };
-        let session = Session::new_with_opts(output_dir.clone(), opts).await?;
-        Ok(Self {
-            session,
-            output_dir,
-        })
+    pub async fn new(config: DownloaderConfig) -> Result<Self> {
+        std::fs::create_dir_all(&config.output_dir)?;
+        if let Some(dir) = &config.state_dir {
+            std::fs::create_dir_all(dir)?;
+        }
+        let opts = session_options(config.state_dir.as_deref());
+        let session = Session::new_with_opts(config.output_dir, opts).await?;
+        Ok(Self { session })
     }
 
-    pub fn session(&self) -> Arc<Session> {
-        self.session.clone()
+    /// Dừng session (lưu fastresume, đóng kết nối), chờ tối đa `timeout`.
+    pub async fn shutdown(&self, timeout: Duration) {
+        let _ = tokio::time::timeout(timeout, self.session.stop()).await;
     }
 
     /// Thêm magnet link; trả về tên torrent (nếu đã biết).
-    pub async fn add_magnet(
-        session: Arc<Session>,
-        magnet: String,
-        output_dir: PathBuf,
-    ) -> Result<String> {
+    pub async fn add_magnet(&self, magnet: String, output_dir: PathBuf) -> Result<String> {
         let opts = AddTorrentOptions {
             output_folder: Some(output_dir.to_string_lossy().into_owned()),
             overwrite: true,
             ..Default::default()
         };
-        let resp = session
+        let resp = self
+            .session
             .add_torrent(AddTorrent::from_url(magnet), Some(opts))
             .await?;
         let name = match resp {
@@ -145,21 +170,49 @@ impl Downloader {
         out
     }
 
-    pub async fn pause(session: Arc<Session>, id: usize) -> Result<()> {
-        if let Some(h) = session.get(TorrentIdOrHash::Id(id)) {
-            session.pause(&h).await?;
+    pub async fn pause(&self, id: usize) -> Result<()> {
+        if let Some(h) = self.session.get(TorrentIdOrHash::Id(id)) {
+            self.session.pause(&h).await?;
         }
         Ok(())
     }
 
-    pub async fn resume(session: Arc<Session>, id: usize) -> Result<()> {
-        if let Some(h) = session.get(TorrentIdOrHash::Id(id)) {
-            session.unpause(&h).await?;
+    pub async fn resume(&self, id: usize) -> Result<()> {
+        if let Some(h) = self.session.get(TorrentIdOrHash::Id(id)) {
+            self.session.unpause(&h).await?;
         }
         Ok(())
     }
 
-    pub async fn remove(session: Arc<Session>, id: usize, delete_files: bool) -> Result<()> {
-        session.delete(TorrentIdOrHash::Id(id), delete_files).await
+    pub async fn remove(&self, id: usize, delete_files: bool) -> Result<()> {
+        self.session.delete(TorrentIdOrHash::Id(id), delete_files).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state_paths(state_dir: Option<&Path>) -> (Option<PathBuf>, Option<PathBuf>) {
+        let opts = session_options(state_dir);
+        let Some(SessionPersistenceConfig::Json { folder }) = opts.persistence else {
+            panic!("phải lưu danh sách torrent dạng JSON");
+        };
+        (folder, opts.dht.unwrap().persistence.unwrap().config_filename)
+    }
+
+    /// Android không có thư mục mặc định: mọi trạng thái phải nằm trong `state_dir`.
+    #[test]
+    fn state_dir_holds_session_and_dht() {
+        assert_eq!(
+            state_paths(Some(Path::new("/data/app"))),
+            (Some("/data/app/session".into()), Some("/data/app/dht.json".into()))
+        );
+    }
+
+    /// Desktop giữ thư mục mặc định của librqbit để không mất danh sách torrent cũ.
+    #[test]
+    fn no_state_dir_uses_library_defaults() {
+        assert_eq!(state_paths(None), (None, None));
     }
 }

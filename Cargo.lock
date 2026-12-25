@@ -3056,14 +3056,34 @@ dependencies = [
  "anyhow",
  "dirs",
  "eframe",
- "image",
+ "movie-torrent-core",
+ "movie-torrent-ui",
+ "rfd",
+ "tokio",
+]
+
+[[package]]
+name = "movie-torrent-core"
+version = "0.1.2"
+dependencies = [
+ "anyhow",
  "librqbit",
  "reqwest",
- "rfd",
  "serde",
  "serde_json",
  "tokio",
  "urlencoding",
+]
+
+[[package]]
+name = "movie-torrent-ui"
+version = "0.1.2"
+dependencies = [
+ "anyhow",
+ "eframe",
+ "image",
+ "movie-torrent-core",
+ "tokio",
 ]
 
 [[package]]
