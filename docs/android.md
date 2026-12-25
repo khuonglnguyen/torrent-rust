@@ -32,6 +32,7 @@ Phiên bản app lấy từ `Cargo.toml` ở thư mục gốc.
 - **Nơi lưu phim**: `Download/MovieTorrent` từ Android 11; bản cũ hơn dùng thư mục riêng của app (`Android/data/app.movietorrent/files/Movies`).
 - **Chạy nền**: khi có torrent đang tải, `DownloadService` giữ app sống và hiện tiến độ. Tải xong thì service tự dừng. Vuốt app khỏi danh sách gần đây là thoát hẳn; mở lại sẽ tải tiếp.
 - **Nhập chữ**: qua hộp thoại của Android, vì winit bỏ qua chữ từ bàn phím mềm của `GameActivity`.
+- **Cuộn**: `crates/ui/src/scroll.rs` trôi theo đường cong của `OverScroller` thay cho đà có sẵn của egui. Vùng cuộn dọc mới nên dùng `scroll::show`.
 - **Bố cục**: cạnh ngắn của màn hình dưới 600 dp dùng `crates/ui/src/app/compact.rs`; máy tính bảng dùng bố cục như desktop.
 
 ## Những chỗ dễ vướng

@@ -2,6 +2,7 @@
 
 mod app;
 pub mod platform;
+mod scroll;
 mod theme;
 
 pub use app::MovieApp;

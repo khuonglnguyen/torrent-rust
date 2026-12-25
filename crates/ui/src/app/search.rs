@@ -6,6 +6,7 @@ use movie_torrent_core::search::TorrentResult;
 
 use super::widgets::{draw_poster, empty_state, seed_color};
 use super::{MovieApp, SortBy};
+use crate::scroll;
 use crate::theme::{self, Palette};
 
 impl MovieApp {
@@ -105,7 +106,8 @@ impl MovieApp {
         let mut wanted_posters = Vec::new();
         let min_seeders = self.min_seeders;
         let posters = &self.posters;
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        let touch = !self.platform.has_window();
+        scroll::show(egui::ScrollArea::vertical().auto_shrink(false), "results", touch, ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for (i, t) in self.results.iter().filter(|t| t.seeders >= min_seeders).enumerate() {
                 let width = ui.available_width();

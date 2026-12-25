@@ -7,6 +7,7 @@ use movie_torrent_core::search::{Category, TorrentResult};
 
 use super::widgets::{draw_poster, empty_state, seed_color};
 use super::{MovieApp, SortBy, Tab};
+use crate::scroll;
 use crate::theme::{self, Palette};
 
 const TITLE_HEIGHT: f32 = 48.0;
@@ -122,7 +123,8 @@ impl MovieApp {
         let mut to_download: Option<TorrentResult> = None;
         let mut to_open: Option<TorrentResult> = None;
         let mut wanted_posters = Vec::new();
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        let touch = !self.platform.has_window();
+        scroll::show(egui::ScrollArea::vertical().auto_shrink(false), "results", touch, ui, |ui| {
             self.compact_filters(ui, ctx);
             ui.add_space(4.0);
             if self.results.is_empty() {

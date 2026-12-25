@@ -6,6 +6,7 @@ use movie_torrent_core::search::MovieDetails;
 
 use super::widgets::{draw_poster, info_row, modal_frame, seed_color, tag};
 use super::{Details, MovieApp, Poster};
+use crate::scroll;
 use crate::theme::{self, Palette};
 
 impl MovieApp {
@@ -66,6 +67,7 @@ impl MovieApp {
         let screen = ctx.content_rect().size();
         let width = (screen.x - 68.0).min(640.0);
         let compact = width < 520.0 || screen.y < 480.0;
+        let touch = !self.platform.has_window();
         let poster_size = if compact { egui::vec2(110.0, 163.0) } else { egui::vec2(200.0, 296.0) };
         let state = view.key.as_ref().and_then(|k| self.details.get(k));
         let mut close = false;
@@ -133,7 +135,7 @@ impl MovieApp {
                                         });
                                     }
                                     if !compact {
-                                        details_text(ui, &p, d, true);
+                                        details_text(ui, &p, d, Some(touch));
                                     }
                                 }
                                 Some(Details::Loading) => {
@@ -160,7 +162,7 @@ impl MovieApp {
 
                     if compact && let Some(Details::Ready(d, _)) = state {
                         ui.add_space(8.0);
-                        details_text(ui, &p, d, false);
+                        details_text(ui, &p, d, None);
                     }
 
                     if let Some(t) = &view.torrent {
@@ -190,7 +192,7 @@ impl MovieApp {
                 if compact {
                     // Chừa chỗ cho hàng nút phía dưới.
                     let height = (screen.y - 240.0).max(120.0);
-                    egui::ScrollArea::vertical().max_height(height).show(ui, body);
+                    scroll::show(egui::ScrollArea::vertical().max_height(height), "details", touch, ui, body);
                 } else {
                     body(ui);
                 }
@@ -328,15 +330,16 @@ impl MovieApp {
     }
 }
 
-/// Mô tả, đạo diễn, diễn viên… `scroll`: mô tả dài thì cuộn riêng.
-fn details_text(ui: &mut egui::Ui, p: &Palette, d: &MovieDetails, scroll: bool) {
+/// Mô tả, đạo diễn, diễn viên… `scroll`: mô tả dài thì cuộn riêng, giá trị là có phải màn hình cảm ứng không.
+fn details_text(ui: &mut egui::Ui, p: &Palette, d: &MovieDetails, scroll: Option<bool>) {
     ui.add_space(2.0);
     if d.description.is_empty() {
         ui.label(RichText::new("Chưa có mô tả.").italics().color(p.text_secondary));
     } else {
         let text = egui::Label::new(RichText::new(&d.description).size(13.0)).wrap();
-        if scroll {
-            egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| ui.add(text));
+        if let Some(touch) = scroll {
+            let area = egui::ScrollArea::vertical().max_height(120.0);
+            scroll::show(area, "description", touch, ui, |ui| ui.add(text));
         } else {
             ui.add(text);
         }

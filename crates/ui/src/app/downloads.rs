@@ -7,6 +7,7 @@ use movie_torrent_core::search::title_query;
 
 use super::MovieApp;
 use super::widgets::{draw_poster, empty_state, state_color};
+use crate::scroll;
 use crate::theme::{self, Palette};
 
 impl MovieApp {
@@ -37,7 +38,8 @@ impl MovieApp {
         let mut remove_req = None;
         let mut to_open: Option<String> = None;
         let mut wanted_posters = Vec::new();
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        let touch = !self.platform.has_window();
+        scroll::show(egui::ScrollArea::vertical().auto_shrink(false), "downloads", touch, ui, |ui| {
             for d in &self.downloads {
                 let color = state_color(&p, d.state);
                 // Cả thẻ bấm được để xem chi tiết; các nút bên trong vẫn nhận click riêng.
