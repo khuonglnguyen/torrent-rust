@@ -34,7 +34,7 @@ The project is a Cargo workspace; shared code is kept separate from platform-spe
 
 Packaging: `cargo deb -p movie-torrent`. Running tests: `cargo test --workspace`.
 
-For how to build the Android version and how it works, see [docs/android.md](docs/android.md) (in Vietnamese).
+For how to build the Android version and how it works, see [docs/android.md](docs/android.md).
 
 ## Notes
 
