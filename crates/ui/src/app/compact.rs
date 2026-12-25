@@ -190,18 +190,33 @@ impl MovieApp {
                 name.wrap.break_anywhere = true;
                 let name = ui.painter().layout_job(name);
                 ui.painter().galley(text_rect.min, name, p.text);
-                let (seeds_up, leech_x) = if meta_wraps { (meta_h, 0.0) } else { (0.0, seeds_w) };
+                let leechers = format!("⬇ {}", t.leechers);
+                let size = human_size(t.size);
+                let mut first_line = text_rect.left_bottom();
+                let peers = if meta_wraps {
+                    first_line.y -= meta_h;
+                    ui.painter().text(
+                        text_rect.left_bottom(),
+                        egui::Align2::LEFT_BOTTOM,
+                        size,
+                        theme::META.font(ui),
+                        p.text_secondary,
+                    );
+                    leechers
+                } else {
+                    format!("{leechers}   {size}")
+                };
                 ui.painter().text(
-                    text_rect.left_bottom() - egui::vec2(0.0, seeds_up),
+                    first_line,
                     egui::Align2::LEFT_BOTTOM,
                     format!("⬆ {}", t.seeders),
                     theme::META.bold(ui),
                     seed_color(&p, t.seeders),
                 );
                 ui.painter().text(
-                    text_rect.left_bottom() + egui::vec2(leech_x, 0.0),
+                    first_line + egui::vec2(seeds_w, 0.0),
                     egui::Align2::LEFT_BOTTOM,
-                    format!("⬇ {}   {}", t.leechers, human_size(t.size)),
+                    peers,
                     theme::META.font(ui),
                     p.text_secondary,
                 );
