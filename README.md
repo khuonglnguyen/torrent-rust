@@ -19,6 +19,7 @@ The app's interface is in Vietnamese; button and tab names below are shown as th
 - Sort by seeders, size, upload date or name; filter by minimum number of seeders.
 - Click **⬇ Tải** (Download) to start downloading, or **🧲** to copy the magnet link.
 - **Đang tải** (Downloading) tab: progress bar, ↓/↑ speed, peer count, time remaining; pause, resume and remove (optionally deleting the files too).
+- Android: finds new versions in this repository's GitHub releases, downloads and installs them from within the app.
 - The torrent list is saved: downloads continue after you close and reopen the app.
 
 ## Structure

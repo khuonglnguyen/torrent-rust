@@ -27,10 +27,24 @@ Debug APKs are signed with each machine's own debug key, so APKs built on two di
 
 The app version comes from `Cargo.toml` in the root directory.
 
+## Publishing an update
+
+The app looks for updates in this repository's [GitHub releases](https://github.com/khuonglnguyen/torrent-rust/releases). To publish one:
+
+1. Increase `version` in the root `Cargo.toml` and build the APK.
+2. Create a release whose tag is exactly that version, for example `v0.1.4`, and attach the APK (only one `.apk` file per release).
+
+Things to watch for:
+
+- **Same signing key**: Android refuses to install an update signed with a different key than the installed app. Always build releases with the same key; with debug APKs, that means the same machine (or the same `~/.android/debug.keystore`).
+- **The tag must match the version in `Cargo.toml`**: with a higher tag, the app keeps offering the same update after installing it.
+- Drafts, pre-releases and tags not in `x.y.z` form (such as `v0.1.4-beta`) are ignored. The release description is shown in the update dialog.
+
 ## How it works
 
 - **Where movies are saved**: `Download/MovieTorrent` on Android 11 and later; older versions use the app's own directory (`Android/data/app.movietorrent/files/Movies`).
 - **Running in the background**: while a torrent is downloading, `DownloadService` keeps the app alive and shows progress. The service stops itself when downloads finish. Swiping the app away from the recent apps list quits it completely; downloads continue when it is reopened.
+- **App updates**: checked at startup and from the "Giới thiệu" (About) dialog (`crates/core/src/update.rs`). The APK is downloaded to the app's private storage and handed to the system installer through a `FileProvider`. The first time, Android asks the user to allow installing apps from Movie Torrent.
 - **Text input**: goes through an Android dialog, because winit ignores text from the `GameActivity` soft keyboard.
 - **Scrolling**: `crates/ui/src/scroll.rs` coasts along the `OverScroller` curve, about 60% further (adjust with `FRICTION_SCALE`), replacing egui's built-in momentum. New vertical scroll areas should use `scroll::show`.
 - **Font size**: follows Android's font size setting, and changes apply immediately. The sizes are in the "font sizes" section of `crates/ui/src/theme.rs`; each role has one size for desktop and one (in sp) for Android. For new text, pick an existing role instead of hard-coding a number; dimensions that contain text must be computed from the line height.

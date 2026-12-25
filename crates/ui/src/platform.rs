@@ -71,4 +71,13 @@ pub trait Platform {
     fn dark_mode(&self) -> Option<bool> {
         None
     }
+
+    /// Where to download app updates from GitHub; the directory is emptied when no longer needed.
+    /// `None`: the app doesn't update itself and `install_update` is never called.
+    fn update_dir(&self) -> Option<PathBuf> {
+        None
+    }
+
+    /// Opens the operating system's installer for a downloaded update.
+    fn install_update(&self, _file: &Path) {}
 }

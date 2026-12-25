@@ -5,6 +5,7 @@
     <string name="copied">Đã copy magnet link</string>
     <string name="downloading">Đang tải</string>
     <string name="fatal_title">Không khởi động được</string>
+    <string name="no_installer">Không mở được trình cài đặt</string>
     <string name="search">Tìm</string>
     <string name="search_hint">Ví dụ: Interstellar 2014</string>
     <string name="search_title">Tìm phim</string>

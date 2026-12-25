@@ -6,3 +6,4 @@
 pub mod downloader;
 pub mod format;
 pub mod search;
+pub mod update;

@@ -6,6 +6,7 @@ mod downloads;
 mod search;
 mod sidebar;
 mod toolbar;
+mod update;
 mod widgets;
 
 use std::cmp::Reverse;
@@ -18,9 +19,11 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, RichText, Stroke};
 use movie_torrent_core::downloader::{DownloadInfo, Downloader, State};
 use movie_torrent_core::search::{Category, MovieDetails, Searcher, TorrentResult, title_query};
+use movie_torrent_core::update::{Update, Updater};
 
 use crate::platform::Platform;
 use crate::theme::{self, Palette, SIDEBAR_WIDTH, TOOLBAR_HEIGHT, WindowChrome};
+use update::UpdateState;
 
 enum Msg {
     Results(Result<Vec<TorrentResult>, String>),
@@ -31,6 +34,8 @@ enum Msg {
     Query(String),
     Poster(String, Option<egui::ColorImage>),
     Details(String, Result<Option<(MovieDetails, Option<egui::ColorImage>)>, String>),
+    UpdateChecked(Result<Option<Update>, String>),
+    UpdateDownloaded(Update, Result<PathBuf, String>),
 }
 
 /// Details by poster key.
@@ -107,6 +112,11 @@ pub struct MovieApp {
     poster_slots: Arc<tokio::sync::Semaphore>,
     details: HashMap<String, Details>,
     detail_view: Option<DetailView>,
+
+    /// `None` if the platform doesn't update the app itself.
+    updater: Option<Arc<Updater>>,
+    update: UpdateState,
+    show_update: bool,
 }
 
 impl MovieApp {
@@ -126,7 +136,8 @@ impl MovieApp {
         } else {
             "Nhập tên phim rồi bấm Enter để tìm."
         };
-        Ok(Self {
+        let updater = platform.update_dir().map(Updater::new).transpose()?.map(Arc::new);
+        let mut app = Self {
             handle: rt.handle().clone(),
             rt: Some(rt),
             searcher: Arc::new(Searcher::new()?),
@@ -152,7 +163,12 @@ impl MovieApp {
             poster_slots: Arc::new(tokio::sync::Semaphore::new(POSTER_CONCURRENCY)),
             details: HashMap::new(),
             detail_view: None,
-        })
+            updater,
+            update: UpdateState::Idle,
+            show_update: false,
+        };
+        app.check_update(&cc.egui_ctx);
+        Ok(app)
     }
 
     // ---------- background tasks ----------
@@ -284,6 +300,10 @@ impl MovieApp {
 
     /// System Back button: close the dialog, then go to the Search tab, then leave the app.
     fn go_back(&mut self) {
+        if self.show_update {
+            self.show_update = false;
+            return;
+        }
         if self.confirm_remove.take().is_some() || self.detail_view.take().is_some() {
             return;
         }
@@ -343,6 +363,8 @@ impl MovieApp {
                     };
                     self.details.insert(key, entry);
                 }
+                Msg::UpdateChecked(res) => self.update_checked(res),
+                Msg::UpdateDownloaded(update, res) => self.update_downloaded(update, res),
             }
         }
     }
@@ -458,6 +480,7 @@ impl eframe::App for MovieApp {
             .iter()
             .any(|d| matches!(d.state, State::Downloading | State::Initializing))
             || self.searching
+            || matches!(self.update, UpdateState::Downloading(..))
         {
             ctx.request_repaint_after(Duration::from_millis(500));
         } else {
@@ -484,6 +507,7 @@ impl eframe::App for MovieApp {
         self.ui_confirm_remove(&ctx);
         self.ui_about(&ctx);
         self.ui_details(&ctx);
+        self.ui_update(&ctx);
         theme::resize_edges(&ctx, chrome);
     }
 }

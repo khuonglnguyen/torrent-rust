@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -25,6 +26,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -202,6 +204,24 @@ public class MainActivity extends GameActivity {
                 startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS));
             } catch (ActivityNotFoundException e) {
                 Toast.makeText(this, downloadDir(), Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    /**
+     * Opens the system installer, which asks for confirmation (and, the first time, for permission
+     * to install apps from this source).
+     */
+    public void installApk(String path) {
+        runOnUiThread(() -> {
+            try {
+                Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", new File(path));
+                startActivity(new Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            } catch (ActivityNotFoundException e) {
+                Log.e(TAG, "No installer", e);
+                Toast.makeText(this, R.string.no_installer, Toast.LENGTH_LONG).show();
             }
         });
     }

@@ -318,6 +318,7 @@ impl MovieApp {
                     {
                         self.platform.open_dir(&self.output_dir);
                     }
+                    self.about_update(ui, full);
                     if ui
                         .add(
                             egui::Button::new(

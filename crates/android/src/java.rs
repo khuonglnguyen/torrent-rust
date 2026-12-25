@@ -123,6 +123,10 @@ impl Activity {
         self.call(jni_str!("openDownloads"), jni_sig!(() -> void), |_| Ok(vec![]));
     }
 
+    pub fn install_apk(&self, path: &str) {
+        self.call(jni_str!("installApk"), jni_sig!((JString) -> void), |env| Ok(vec![Arg::text(env, path)?]));
+    }
+
     pub fn leave(&self) {
         self.call(jni_str!("leave"), jni_sig!(() -> void), |_| Ok(vec![]));
     }

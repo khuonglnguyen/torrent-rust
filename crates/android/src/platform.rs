@@ -1,6 +1,6 @@
 //! [`Platform`] implementation for Android.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, FontData, FontTweak};
 use eframe::epaint::text::VariationCoords;
@@ -79,5 +79,14 @@ impl Platform for Android {
 
     fn dark_mode(&self) -> Option<bool> {
         Some(self.app.config().ui_mode_night() == UiModeNight::Yes)
+    }
+
+    fn update_dir(&self) -> Option<PathBuf> {
+        // Must match res/xml/file_paths.xml.
+        Some(self.app.internal_data_path()?.join("updates"))
+    }
+
+    fn install_update(&self, file: &Path) {
+        self.activity.install_apk(&file.to_string_lossy());
     }
 }
