@@ -29,7 +29,7 @@ pub(super) fn empty_state(ui: &mut egui::Ui, icon: &str, title: &str, subtitle: 
         ui.add_space((ui.available_height() * 0.28).max(20.0));
         ui.label(RichText::new(icon).size(46.0).color(p.text_tertiary));
         ui.add_space(8.0);
-        ui.label(RichText::new(title).font(theme::title_font(17.0)).color(p.text));
+        ui.label(RichText::new(title).font(theme::HEADLINE.bold(ui)).color(p.text));
         ui.add_space(2.0);
         ui.set_max_width(360.0);
         ui.label(RichText::new(subtitle).color(p.text_secondary));
@@ -87,7 +87,7 @@ pub(super) fn tag(ui: &mut egui::Ui, text: &str, p: &Palette) {
         .corner_radius(10)
         .inner_margin(egui::Margin::symmetric(8, 2))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).size(11.5).color(p.accent));
+            ui.label(RichText::new(text).font(theme::CAPTION.font(ui)).color(p.accent));
         });
 }
 
@@ -96,15 +96,21 @@ pub(super) fn info_row(ui: &mut egui::Ui, p: &Palette, label: &str, value: &str)
     if value.is_empty() {
         return;
     }
+    let font = theme::DETAIL.font(ui);
+    // "Giải thưởng" là nhãn dài nhất; các dòng thẳng cột với nhau.
+    let label_size = egui::vec2(
+        (theme::DETAIL.width(ui, "Giải thưởng") + 6.0).max(78.0),
+        theme::DETAIL.height(ui).max(16.0),
+    );
     ui.horizontal_top(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(78.0, 16.0), egui::Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(label_size, egui::Sense::hover());
         ui.painter().text(
             rect.left_top(),
             egui::Align2::LEFT_TOP,
             label,
-            egui::FontId::proportional(12.0),
+            font.clone(),
             p.text_secondary,
         );
-        ui.add(egui::Label::new(RichText::new(value).size(12.0)).wrap());
+        ui.add(egui::Label::new(RichText::new(value).font(font)).wrap());
     });
 }

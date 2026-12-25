@@ -70,7 +70,7 @@ impl MovieApp {
                                         ui.set_max_width(w);
                                         ui.add(
                                             egui::Label::new(
-                                                RichText::new(&d.name).font(theme::title_font(13.5)),
+                                                RichText::new(&d.name).font(theme::BODY.bold(ui)),
                                             )
                                             .truncate(),
                                         );
@@ -109,9 +109,10 @@ impl MovieApp {
                                 theme::progress(ui, d.fraction(), bar);
                                 ui.add_space(2.0);
                                 row(ui, compact, |ui| {
-                                    let small = |s: String| RichText::new(s).size(12.0).color(p.text_secondary);
+                                    let font = theme::DETAIL.font(ui);
+                                    let small = |s: String| RichText::new(s).font(font.clone()).color(p.text_secondary);
                                     theme::status_dot(ui, color);
-                                    ui.label(RichText::new(d.state.label()).size(12.0).color(color));
+                                    ui.label(RichText::new(d.state.label()).font(font.clone()).color(color));
                                     ui.label(small(format!(
                                         "·  {} / {}  ({:.1}%)",
                                         human_size(d.progress_bytes),
@@ -128,7 +129,7 @@ impl MovieApp {
                                     }
                                 });
                                 if let Some(e) = &d.error {
-                                    ui.label(RichText::new(e).size(12.0).color(p.red));
+                                    ui.label(RichText::new(e).font(theme::DETAIL.font(ui)).color(p.red));
                                 }
                             });
                         });

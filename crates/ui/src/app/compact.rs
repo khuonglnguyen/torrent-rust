@@ -10,8 +10,10 @@ use super::{MovieApp, SortBy, Tab};
 use crate::scroll;
 use crate::theme::{self, Palette};
 
+// Chiều cao tối thiểu; chữ hệ thống to thì các thanh cao thêm cho vừa.
 const TITLE_HEIGHT: f32 = 48.0;
 const TABS_HEIGHT: f32 = 60.0;
+const STATUS_HEIGHT: f32 = 24.0;
 const MARGIN: i8 = 14;
 
 impl MovieApp {
@@ -21,7 +23,7 @@ impl MovieApp {
         let bar = egui::Frame::NONE.fill(p.sidebar).inner_margin(egui::Margin::symmetric(MARGIN, 0));
 
         egui::Panel::top("compact_title")
-            .exact_size(TITLE_HEIGHT)
+            .exact_size(TITLE_HEIGHT.max(theme::TOOLBAR_TITLE.height(ui) + 16.0))
             .resizable(false)
             .show_separator_line(false)
             .frame(bar)
@@ -31,7 +33,7 @@ impl MovieApp {
                         Tab::Search => "Movie Torrent",
                         Tab::Downloads => "Đang tải",
                     };
-                    ui.label(RichText::new(title).font(theme::title_font(18.0)));
+                    ui.label(RichText::new(title).font(theme::TOOLBAR_TITLE.bold(ui)));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if theme::icon_button(ui, "ℹ", "Giới thiệu").clicked() {
                             self.show_about = true;
@@ -50,21 +52,21 @@ impl MovieApp {
             });
 
         egui::Panel::bottom("compact_tabs")
-            .exact_size(TABS_HEIGHT)
+            .exact_size(TABS_HEIGHT.max(theme::DETAIL.height(ui) + 45.0))
             .resizable(false)
             .show_separator_line(false)
             .frame(bar)
             .show(ui, |ui| self.compact_tabs(ui));
 
         egui::Panel::bottom("compact_status")
-            .exact_size(24.0)
+            .exact_size(STATUS_HEIGHT.max(theme::CAPTION.height(ui) + 8.0))
             .resizable(false)
             .show_separator_line(false)
             .frame(bar)
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.add(
-                        egui::Label::new(RichText::new(&self.status).size(11.5).color(p.text_secondary)).truncate(),
+                        egui::Label::new(RichText::new(&self.status).font(theme::CAPTION.font(ui)).color(p.text_secondary)).truncate(),
                     );
                 });
             });
@@ -98,17 +100,20 @@ impl MovieApp {
             );
             let resp = ui.interact(rect, ui.scope_id().with(("tab", i)), egui::Sense::click());
             let color = if self.tab == tab { p.accent } else { p.text_secondary };
-            let text = |dy: f32, text: &str, font: egui::FontId| {
-                ui.painter().text(
-                    rect.center() + egui::vec2(0.0, dy),
-                    egui::Align2::CENTER_CENTER,
-                    text,
-                    font,
-                    color,
-                );
-            };
-            text(-10.0, icon, egui::FontId::proportional(20.0));
-            text(14.0, &label, egui::FontId::proportional(12.0));
+            ui.painter().text(
+                rect.center_top() + egui::vec2(0.0, 20.0),
+                egui::Align2::CENTER_CENTER,
+                icon,
+                egui::FontId::proportional(20.0),
+                color,
+            );
+            ui.painter().text(
+                rect.center_bottom() - egui::vec2(0.0, 9.0),
+                egui::Align2::CENTER_BOTTOM,
+                label,
+                theme::DETAIL.font(ui),
+                color,
+            );
             if resp.clicked() {
                 self.tab = tab;
             }
@@ -137,14 +142,24 @@ impl MovieApp {
                 return;
             }
 
-            const ROW_H: f32 = 88.0;
             const THUMB: egui::Vec2 = egui::vec2(48.0, 72.0);
-            const BUTTON_W: f32 = 56.0;
+            let button_size = egui::vec2(
+                (theme::PILL.width(ui, "Tải") + 2.0 * ui.spacing().button_padding.x).max(56.0),
+                (theme::PILL.height(ui) + 16.0).max(40.0),
+            );
+            let text_w = ui.available_width() - THUMB.x - 10.0 - button_size.x - 8.0;
+            // Các dòng cao bằng nhau, nên chọn cách xếp theo số liệu dài nhất có thể gặp.
+            let seeds_w = (theme::META.width(ui, "⬆ 9999") + 8.0).max(64.0);
+            let meta_h = theme::META.height(ui);
+            let meta_wraps = seeds_w + theme::META.width(ui, "⬇ 9999   1023.99 MB") > text_w;
+            let meta_lines = if meta_wraps { 2.0 } else { 1.0 };
+            let text_h = 2.0 * theme::LIST_TITLE.height(ui) + 4.0 + meta_lines * meta_h;
+            let row_h = (text_h.max(THUMB.y) + 16.0).max(button_size.y + 8.0);
             ui.spacing_mut().item_spacing.y = 0.0;
             for t in self.results.iter().filter(|t| t.seeders >= self.min_seeders) {
                 // Cả dòng bấm được; nút "Tải" đặt sau nên vẫn nhận chạm riêng.
                 let (row, resp) =
-                    ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::click());
+                    ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), egui::Sense::click());
                 if !ui.is_rect_visible(row) {
                     continue;
                 }
@@ -155,19 +170,19 @@ impl MovieApp {
 
                 let key = t.poster_key();
                 let poster = key.as_ref().and_then(|k| self.posters.get(k));
-                let thumb = egui::Rect::from_min_size(row.min + egui::vec2(0.0, (ROW_H - THUMB.y) / 2.0), THUMB);
+                let thumb = egui::Rect::from_min_size(row.min + egui::vec2(0.0, (row_h - THUMB.y) / 2.0), THUMB);
                 draw_poster(ui, thumb, poster, &p);
                 if let Some(k) = key.filter(|_| poster.is_none()) {
                     wanted_posters.push(k);
                 }
 
                 let text_rect = egui::Rect::from_min_max(
-                    egui::pos2(thumb.right() + 10.0, thumb.top()),
-                    egui::pos2(row.right() - BUTTON_W - 8.0, thumb.bottom()),
+                    egui::pos2(thumb.right() + 10.0, row.top() + 8.0),
+                    egui::pos2(thumb.right() + 10.0 + text_w, row.bottom() - 8.0),
                 );
                 let mut name = egui::text::LayoutJob::simple(
                     t.name.clone(),
-                    egui::FontId::proportional(14.0),
+                    theme::LIST_TITLE.font(ui),
                     p.text,
                     text_rect.width(),
                 );
@@ -175,24 +190,25 @@ impl MovieApp {
                 name.wrap.break_anywhere = true;
                 let name = ui.painter().layout_job(name);
                 ui.painter().galley(text_rect.min, name, p.text);
+                let (seeds_up, leech_x) = if meta_wraps { (meta_h, 0.0) } else { (0.0, seeds_w) };
                 ui.painter().text(
-                    text_rect.left_bottom(),
+                    text_rect.left_bottom() - egui::vec2(0.0, seeds_up),
                     egui::Align2::LEFT_BOTTOM,
                     format!("⬆ {}", t.seeders),
-                    theme::title_font(12.5),
+                    theme::META.bold(ui),
                     seed_color(&p, t.seeders),
                 );
                 ui.painter().text(
-                    text_rect.left_bottom() + egui::vec2(64.0, 0.0),
+                    text_rect.left_bottom() + egui::vec2(leech_x, 0.0),
                     egui::Align2::LEFT_BOTTOM,
                     format!("⬇ {}   {}", t.leechers, human_size(t.size)),
-                    egui::FontId::proportional(12.5),
+                    theme::META.font(ui),
                     p.text_secondary,
                 );
 
                 let button = egui::Rect::from_center_size(
-                    egui::pos2(row.right() - BUTTON_W / 2.0, row.center().y),
-                    egui::vec2(BUTTON_W, 40.0),
+                    egui::pos2(row.right() - button_size.x / 2.0, row.center().y),
+                    button_size,
                 );
                 let mut button_ui = ui.new_child(
                     egui::UiBuilder::new()

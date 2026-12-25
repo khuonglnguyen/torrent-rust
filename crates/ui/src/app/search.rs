@@ -14,7 +14,8 @@ impl MovieApp {
         let p = Palette::of(ui);
         let ctx = ui.ctx().clone();
 
-        ui.horizontal(|ui| {
+        let touch = !self.platform.has_window();
+        let filters = |ui: &mut egui::Ui| {
             if theme::segmented(
                 ui,
                 &mut self.sort_by,
@@ -36,14 +37,19 @@ impl MovieApp {
                     .iter()
                     .filter(|t| t.seeders >= self.min_seeders)
                     .count();
-                if !self.results.is_empty() {
-                    ui.label(
-                        RichText::new(format!("{shown} / {} kết quả", self.results.len()))
-                            .color(p.text_secondary),
-                    );
+                let text = format!("{shown} / {} kết quả", self.results.len());
+                // Máy tính bảng để chữ to có thể không còn chỗ; thanh trạng thái cũng báo số này.
+                let fits = !touch || ui.available_width() > theme::BODY.width(ui, &text);
+                if !self.results.is_empty() && fits {
+                    ui.label(RichText::new(text).color(p.text_secondary));
                 }
             });
-        });
+        };
+        if touch {
+            ui.horizontal_wrapped(filters);
+        } else {
+            ui.horizontal(filters);
+        }
         ui.add_space(10.0);
 
         if self.results.is_empty() {
@@ -61,13 +67,13 @@ impl MovieApp {
         }
 
         // Bảng kết quả
-        const COL_SIZE: f32 = 90.0;
-        const COL_SEED: f32 = 64.0;
-        const COL_LEECH: f32 = 64.0;
-        const COL_ACT: f32 = 92.0;
-        const ROW_H: f32 = 56.0;
+        let col_size = 90.0 * self.text_scale;
+        let col_seed = 64.0 * self.text_scale;
+        let col_leech = 64.0 * self.text_scale;
+        let col_act = 92.0 * self.text_scale;
+        let row_h = 56.0 * self.text_scale;
         const THUMB: egui::Vec2 = egui::vec2(32.0, 48.0);
-        let fixed = COL_SIZE + COL_SEED + COL_LEECH + COL_ACT;
+        let fixed = col_size + col_seed + col_leech + col_act;
 
         let header = |ui: &mut egui::Ui, text: &str, w: f32, align: egui::Align| {
             let layout = if align == egui::Align::Max {
@@ -76,11 +82,11 @@ impl MovieApp {
                 egui::Layout::left_to_right(egui::Align::Center)
             };
             ui.allocate_ui_with_layout(
-                egui::vec2(w, 20.0),
+                egui::vec2(w, 20.0 * self.text_scale),
                 layout,
                 |ui| {
                     ui.set_width(w);
-                    ui.label(RichText::new(text).font(theme::title_font(11.5)).color(p.text_secondary));
+                    ui.label(RichText::new(text).font(theme::CAPTION.bold(ui)).color(p.text_secondary));
                 },
             );
         };
@@ -90,9 +96,9 @@ impl MovieApp {
             let name_w = (ui.available_width() - fixed - 12.0).max(120.0);
             ui.add_space(THUMB.x + 10.0);
             header(ui, "Tên", name_w - THUMB.x - 10.0, egui::Align::Min);
-            header(ui, "Dung lượng", COL_SIZE, egui::Align::Max);
-            header(ui, "Seed", COL_SEED, egui::Align::Max);
-            header(ui, "Leech", COL_LEECH, egui::Align::Max);
+            header(ui, "Dung lượng", col_size, egui::Align::Max);
+            header(ui, "Seed", col_seed, egui::Align::Max);
+            header(ui, "Leech", col_leech, egui::Align::Max);
         });
         let sep_y = ui.cursor().top();
         ui.painter().line_segment(
@@ -106,13 +112,13 @@ impl MovieApp {
         let mut wanted_posters = Vec::new();
         let min_seeders = self.min_seeders;
         let posters = &self.posters;
-        let touch = !self.platform.has_window();
+        let seed_font = theme::LABEL.bold(ui);
         scroll::show(egui::ScrollArea::vertical().auto_shrink(false), "results", touch, ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for (i, t) in self.results.iter().filter(|t| t.seeders >= min_seeders).enumerate() {
                 let width = ui.available_width();
                 // Cả dòng bấm được; các nút bên trong vẽ sau nên vẫn nhận click riêng.
-                let (row, row_resp) = ui.allocate_exact_size(egui::vec2(width, ROW_H), egui::Sense::click());
+                let (row, row_resp) = ui.allocate_exact_size(egui::vec2(width, row_h), egui::Sense::click());
                 if !ui.is_rect_visible(row) {
                     continue;
                 }
@@ -147,7 +153,7 @@ impl MovieApp {
                 ui.add_space(10.0);
                 let name_w = name_w - THUMB.x - 10.0;
                 ui.allocate_ui_with_layout(
-                    egui::vec2(name_w, ROW_H),
+                    egui::vec2(name_w, row_h),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
                         ui.set_width(name_w);
@@ -166,7 +172,7 @@ impl MovieApp {
                 );
                 let cell = |ui: &mut egui::Ui, w: f32, text: RichText| {
                     ui.allocate_ui_with_layout(
-                        egui::vec2(w, ROW_H),
+                        egui::vec2(w, row_h),
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
                             ui.set_width(w);
@@ -174,17 +180,17 @@ impl MovieApp {
                         },
                     );
                 };
-                cell(ui, COL_SIZE, RichText::new(human_size(t.size)).color(p.text_secondary));
+                cell(ui, col_size, RichText::new(human_size(t.size)).color(p.text_secondary));
                 cell(
                     ui,
-                    COL_SEED,
+                    col_seed,
                     RichText::new(t.seeders.to_string())
-                        .font(theme::title_font(13.0))
+                        .font(seed_font.clone())
                         .color(seed_color(&p, t.seeders)),
                 );
-                cell(ui, COL_LEECH, RichText::new(t.leechers.to_string()).color(p.text_secondary));
+                cell(ui, col_leech, RichText::new(t.leechers.to_string()).color(p.text_secondary));
                 ui.allocate_ui_with_layout(
-                    egui::vec2(COL_ACT, ROW_H),
+                    egui::vec2(col_act, row_h),
                     egui::Layout::right_to_left(egui::Align::Center),
                     |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;

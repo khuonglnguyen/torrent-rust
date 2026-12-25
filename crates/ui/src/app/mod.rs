@@ -59,6 +59,7 @@ enum Poster {
 const POSTER_CONCURRENCY: usize = 6;
 
 /// Cạnh ngắn của màn hình (điểm) nhỏ hơn mức này thì dùng bố cục điện thoại.
+/// Chữ càng to thì càng cần nhiều chỗ, nên mức này nhân với hệ số cỡ chữ.
 const COMPACT_BELOW: f32 = 600.0;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -82,6 +83,8 @@ pub struct MovieApp {
     searcher: Arc<Searcher>,
     downloader: Downloader,
     platform: Box<dyn Platform>,
+    /// Hệ số cỡ chữ của hệ thống (≥ 1), để nới các kích thước cố định theo chữ.
+    text_scale: f32,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
 
@@ -114,7 +117,9 @@ impl MovieApp {
         output_dir: PathBuf,
         platform: Box<dyn Platform>,
     ) -> anyhow::Result<Self> {
-        theme::setup(&cc.egui_ctx, platform.fonts(), !platform.has_window());
+        let touch = !platform.has_window();
+        theme::setup(&cc.egui_ctx, platform.fonts(), touch);
+        let text_scale = theme::apply_text_sizes(&cc.egui_ctx, touch, |size| platform.text_size(size));
         let (tx, rx) = channel();
         let status = if platform.uses_text_dialog() {
             "Chạm vào ô tìm kiếm để bắt đầu."
@@ -127,6 +132,7 @@ impl MovieApp {
             searcher: Arc::new(Searcher::new()?),
             downloader,
             platform,
+            text_scale,
             tx,
             rx,
             tab: Tab::Search,
@@ -352,13 +358,21 @@ impl MovieApp {
 }
 
 impl MovieApp {
+    fn sidebar_width(&self) -> f32 {
+        SIDEBAR_WIDTH * self.text_scale
+    }
+
+    fn toolbar_height(&self) -> f32 {
+        TOOLBAR_HEIGHT * self.text_scale
+    }
+
     /// Bố cục desktop và máy tính bảng: sidebar, thanh công cụ, bảng kết quả.
     fn ui_wide(&mut self, ui: &mut egui::Ui, chrome: WindowChrome) {
-        theme::paint_window(ui, chrome);
+        theme::paint_window(ui, chrome, self.sidebar_width());
         let p = Palette::of(ui);
 
         egui::Panel::left("sidebar")
-            .exact_size(SIDEBAR_WIDTH)
+            .exact_size(self.sidebar_width())
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::NONE.inner_margin(egui::Margin {
@@ -370,14 +384,14 @@ impl MovieApp {
             .show(ui, |ui| self.ui_sidebar(ui, chrome));
 
         egui::Panel::top("toolbar")
-            .exact_size(TOOLBAR_HEIGHT)
+            .exact_size(self.toolbar_height())
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(20, 0)))
             .show(ui, |ui| self.ui_toolbar(ui, chrome));
 
         egui::Panel::bottom("status")
-            .exact_size(26.0)
+            .exact_size(26.0 * self.text_scale)
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(20, 0)))
@@ -389,7 +403,7 @@ impl MovieApp {
                 );
                 ui.horizontal_centered(|ui| {
                     ui.add(
-                        egui::Label::new(RichText::new(&self.status).size(11.5).color(p.text_secondary))
+                        egui::Label::new(RichText::new(&self.status).font(theme::CAPTION.font(ui)).color(p.text_secondary))
                             .truncate(),
                     );
                 });
@@ -424,6 +438,10 @@ impl eframe::App for MovieApp {
         if self.platform.take_back_press() {
             self.go_back();
         }
+        if self.platform.take_text_size_change() {
+            let touch = !self.platform.has_window();
+            self.text_scale = theme::apply_text_sizes(ctx, touch, |size| self.platform.text_size(size));
+        }
         if let Some(dark) = self.platform.dark_mode() {
             let theme = if dark { egui::Theme::Dark } else { egui::Theme::Light };
             if ctx.theme() != theme {
@@ -456,7 +474,7 @@ impl eframe::App for MovieApp {
         } else {
             WindowChrome::Floating
         };
-        if chrome == WindowChrome::None && ctx.content_rect().size().min_elem() < COMPACT_BELOW {
+        if chrome == WindowChrome::None && ctx.content_rect().size().min_elem() < COMPACT_BELOW * self.text_scale {
             ui.painter().rect_filled(ctx.viewport_rect(), 0, Palette::of(ui).content);
             self.ui_compact(ui);
         } else {

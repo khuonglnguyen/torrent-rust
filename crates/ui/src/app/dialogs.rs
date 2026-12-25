@@ -23,9 +23,9 @@ impl MovieApp {
                 ui.vertical_centered(|ui| {
                     ui.label(RichText::new("🗑").size(34.0).color(p.red));
                     ui.add_space(6.0);
-                    ui.label(RichText::new("Xoá torrent này?").font(theme::title_font(15.0)));
+                    ui.label(RichText::new("Xoá torrent này?").font(theme::PROMPT.bold(ui)));
                     ui.add_space(4.0);
-                    ui.label(RichText::new(&name).size(12.0).color(p.text_secondary));
+                    ui.label(RichText::new(&name).font(theme::DETAIL.font(ui)).color(p.text_secondary));
                     ui.add_space(16.0);
 
                     let full = egui::vec2(ui.available_width(), ui.spacing().interact_size.y.max(28.0));
@@ -34,7 +34,7 @@ impl MovieApp {
                             egui::Button::new(
                                 RichText::new("Xoá cả file đã tải")
                                     .color(Color32::WHITE)
-                                    .font(theme::title_font(13.0)),
+                                    .font(theme::LABEL.bold(ui)),
                             )
                             .fill(p.red)
                             .min_size(full),
@@ -77,6 +77,7 @@ impl MovieApp {
             .show(ctx, |ui| {
                 let p = Palette::of(ui);
                 ui.set_width(width);
+                let buttons_id = egui::Id::unique("details_buttons_height");
                 let body = |ui: &mut egui::Ui| {
                     // Phần này chỉ có chữ, không cần dòng cao như nút bấm.
                     ui.spacing_mut().interact_size.y = 18.0;
@@ -104,7 +105,7 @@ impl MovieApp {
                             ui.spacing_mut().item_spacing.y = 6.0;
                             match state {
                                 Some(Details::Ready(d, _)) => {
-                                    ui.add(egui::Label::new(RichText::new(&d.title).font(theme::title_font(20.0))).wrap());
+                                    ui.add(egui::Label::new(RichText::new(&d.title).font(theme::TITLE.bold(ui))).wrap());
                                     let mut meta = Vec::new();
                                     if !d.year.is_empty() {
                                         meta.push(d.year.clone());
@@ -117,15 +118,15 @@ impl MovieApp {
                                         if !d.rating.is_empty() {
                                             ui.label(
                                                 RichText::new(format!("⭐ {}", d.rating))
-                                                    .font(theme::title_font(13.0))
+                                                    .font(theme::LABEL.bold(ui))
                                                     .color(p.orange),
                                             );
                                             ui.label(RichText::new("·").color(p.text_tertiary));
                                         }
-                                        ui.label(RichText::new(meta.join("  ·  ")).size(12.5).color(p.text_secondary));
+                                        ui.label(RichText::new(meta.join("  ·  ")).font(theme::META.font(ui)).color(p.text_secondary));
                                     });
                                     if compact {
-                                        ui.label(RichText::new(d.genres.join(", ")).size(12.5).color(p.accent));
+                                        ui.label(RichText::new(d.genres.join(", ")).font(theme::META.font(ui)).color(p.accent));
                                     } else if !d.genres.is_empty() {
                                         ui.horizontal_wrapped(|ui| {
                                             ui.spacing_mut().item_spacing.x = 4.0;
@@ -139,18 +140,18 @@ impl MovieApp {
                                     }
                                 }
                                 Some(Details::Loading) => {
-                                    ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                    ui.label(RichText::new(&view.name).font(theme::SUBTITLE.bold(ui)));
                                     ui.horizontal(|ui| {
                                         ui.spinner();
                                         ui.label(RichText::new("Đang tải thông tin phim…").color(p.text_secondary));
                                     });
                                 }
                                 Some(Details::Failed(e)) => {
-                                    ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                    ui.label(RichText::new(&view.name).font(theme::SUBTITLE.bold(ui)));
                                     ui.label(RichText::new(format!("Không tải được thông tin: {e}")).color(p.red));
                                 }
                                 Some(Details::Missing) | None => {
-                                    ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                    ui.label(RichText::new(&view.name).font(theme::SUBTITLE.bold(ui)));
                                     ui.label(
                                         RichText::new("Không tìm thấy thông tin phim này trên IMDb.")
                                             .color(p.text_secondary),
@@ -169,14 +170,15 @@ impl MovieApp {
                         ui.add_space(14.0);
                         ui.separator();
                         ui.add_space(6.0);
-                        ui.label(RichText::new("TORRENT").font(theme::title_font(11.0)).color(p.text_secondary));
-                        ui.add(egui::Label::new(RichText::new(&t.name).size(12.5)).wrap());
+                        ui.label(RichText::new("TORRENT").font(theme::OVERLINE.bold(ui)).color(p.text_secondary));
+                        ui.add(egui::Label::new(RichText::new(&t.name).font(theme::META.font(ui))).wrap());
                         ui.horizontal_wrapped(|ui| {
-                            let small = |s: String| RichText::new(s).size(12.0).color(p.text_secondary);
+                            let detail = theme::DETAIL.font(ui);
+                            let small = |s: String| RichText::new(s).font(detail.clone()).color(p.text_secondary);
                             ui.label(small(human_size(t.size)));
                             ui.label(
                                 RichText::new(format!("·  {} seed", t.seeders))
-                                    .size(12.0)
+                                    .font(detail.clone())
                                     .color(seed_color(&p, t.seeders)),
                             );
                             ui.label(small(format!("·  {} leech", t.leechers)));
@@ -190,8 +192,9 @@ impl MovieApp {
                     }
                 };
                 if compact {
-                    // Chừa chỗ cho hàng nút phía dưới.
-                    let height = (screen.y - 240.0).max(120.0);
+                    // Chừa chỗ cho các hàng nút phía dưới, theo chiều cao ở khung hình trước.
+                    let buttons = ui.data(|d| d.get_temp(buttons_id)).unwrap_or(86.0);
+                    let height = (screen.y - 154.0 - buttons).max(120.0);
                     scroll::show(egui::ScrollArea::vertical().max_height(height), "details", touch, ui, body);
                 } else {
                     body(ui);
@@ -199,15 +202,16 @@ impl MovieApp {
 
                 ui.add_space(14.0);
                 let height = ui.spacing().interact_size.y.max(28.0);
+                let label = theme::LABEL.bold(ui);
                 let btn = |text: &str| {
-                    egui::Button::new(RichText::new(text).font(theme::title_font(13.0))).min_size(egui::vec2(0.0, height))
+                    egui::Button::new(RichText::new(text).font(label.clone())).min_size(egui::vec2(0.0, height))
                 };
                 let mut actions = |ui: &mut egui::Ui| {
                     if let Some(t) = &view.torrent {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new("⬇ Tải").color(Color32::WHITE).font(theme::title_font(13.0)),
+                                    RichText::new("⬇ Tải").color(Color32::WHITE).font(label.clone()),
                                 )
                                 .fill(p.accent)
                                 .min_size(egui::vec2(80.0, height)),
@@ -230,12 +234,17 @@ impl MovieApp {
                     }
                 };
                 if compact {
-                    ui.horizontal_wrapped(|ui| {
+                    let row = ui.horizontal_wrapped(|ui| {
                         actions(ui);
                         if ui.add(btn("Đóng")).clicked() {
                             close = true;
                         }
                     });
+                    let used = row.response.rect.height();
+                    if ui.data(|d| d.get_temp(buttons_id)) != Some(used) {
+                        ui.data_mut(|d| d.insert_temp(buttons_id, used));
+                        ui.ctx().request_repaint();
+                    }
                 } else {
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -270,22 +279,22 @@ impl MovieApp {
                 ui.vertical_centered(|ui| {
                     ui.label(RichText::new("🎞").size(40.0).color(p.accent));
                     ui.add_space(6.0);
-                    ui.label(RichText::new("Movie Torrent").font(theme::title_font(17.0)));
+                    ui.label(RichText::new("Movie Torrent").font(theme::HEADLINE.bold(ui)));
                     ui.label(
                         RichText::new(format!("Phiên bản {}", env!("CARGO_PKG_VERSION")))
-                            .size(12.0)
+                            .font(theme::DETAIL.font(ui))
                             .color(p.text_secondary),
                     );
                     ui.add_space(10.0);
-                    ui.label(RichText::new(env!("CARGO_PKG_DESCRIPTION")).size(13.0));
+                    ui.label(RichText::new(env!("CARGO_PKG_DESCRIPTION")).font(theme::LABEL.font(ui)));
                     ui.add_space(12.0);
                 });
 
                 let row = |ui: &mut egui::Ui, k: &str, v: &str| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(k).size(12.0).color(p.text_secondary));
+                        ui.label(RichText::new(k).font(theme::DETAIL.font(ui)).color(p.text_secondary));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.add(egui::Label::new(RichText::new(v).size(12.0)).truncate());
+                            ui.add(egui::Label::new(RichText::new(v).font(theme::DETAIL.font(ui))).truncate());
                         });
                     });
                 };
@@ -300,7 +309,7 @@ impl MovieApp {
                     if self.platform.can_open_dir()
                         && ui.add(
                             egui::Button::new(
-                                RichText::new("Mở thư mục tải").font(theme::title_font(13.0)),
+                                RichText::new("Mở thư mục tải").font(theme::LABEL.bold(ui)),
                             )
                             .min_size(full),
                         )
@@ -313,7 +322,7 @@ impl MovieApp {
                             egui::Button::new(
                                 RichText::new("Đóng")
                                     .color(Color32::WHITE)
-                                    .font(theme::title_font(13.0)),
+                                    .font(theme::LABEL.bold(ui)),
                             )
                             .fill(p.accent)
                             .min_size(full),
@@ -336,7 +345,7 @@ fn details_text(ui: &mut egui::Ui, p: &Palette, d: &MovieDetails, scroll: Option
     if d.description.is_empty() {
         ui.label(RichText::new("Chưa có mô tả.").italics().color(p.text_secondary));
     } else {
-        let text = egui::Label::new(RichText::new(&d.description).size(13.0)).wrap();
+        let text = egui::Label::new(RichText::new(&d.description).font(theme::LABEL.font(ui))).wrap();
         if let Some(touch) = scroll {
             let area = egui::ScrollArea::vertical().max_height(120.0);
             scroll::show(area, "description", touch, ui, |ui| ui.add(text));

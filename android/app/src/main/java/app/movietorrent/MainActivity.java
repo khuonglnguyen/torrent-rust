@@ -14,7 +14,9 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Process;
 import android.text.InputType;
+import android.util.DisplayMetrics;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -49,6 +51,8 @@ public class MainActivity extends GameActivity {
 
     private native void onBack();
 
+    private native void onTextSizeChanged();
+
     private native void onText(String text);
 
     private native void shutdownEngine();
@@ -70,6 +74,8 @@ public class MainActivity extends GameActivity {
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         applySystemBarColors(config);
+        // Đổi cỡ chữ lúc app ở nền thì hệ thống gọi hàm này khi app hiện lại.
+        onTextSizeChanged();
     }
 
     /** Cùng màu với thanh tiêu đề của giao diện (Palette.sidebar trong crates/ui). */
@@ -139,6 +145,12 @@ public class MainActivity extends GameActivity {
             Log.w(TAG, "Không ghi được vào " + dir, e);
             return false;
         }
+    }
+
+    /** Dùng TypedValue thay vì nhân fontScale, vì từ Android 14 chữ không phóng theo tỉ lệ thẳng. */
+    public float spToDp(float sp) {
+        DisplayMetrics metrics = getResources().getDisplayMetrics();
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density;
     }
 
     public void copyText(String text) {

@@ -100,26 +100,103 @@ pub fn bold() -> FontFamily {
     FontFamily::Name("bold".into())
 }
 
-pub fn title_font(size: f32) -> FontId {
-    FontId::new(size, bold())
+// ---------------------------------------------------------------- cỡ chữ
+
+/// Vai trò của một đoạn chữ. Mọi chữ trong giao diện lấy cỡ từ đây, không ghi số trực tiếp;
+/// chỉ biểu tượng mới có cỡ cố định.
+#[derive(Clone, Copy)]
+pub struct Text {
+    name: &'static str,
+    desktop: f32,
+    /// Cỡ gốc trên Android (sp), theo thang chữ Material 3, trước khi áp cỡ chữ hệ thống.
+    touch: f32,
+}
+
+impl Text {
+    const fn new(name: &'static str, desktop: f32, touch: f32) -> Self {
+        Self { name, desktop, touch }
+    }
+
+    fn style(self) -> TextStyle {
+        TextStyle::Name(self.name.into())
+    }
+
+    pub fn font(self, ui: &Ui) -> FontId {
+        self.style().resolve(ui.style())
+    }
+
+    pub fn bold(self, ui: &Ui) -> FontId {
+        FontId::new(self.font(ui).size, bold())
+    }
+
+    /// Chiều cao một dòng.
+    pub fn height(self, ui: &Ui) -> f32 {
+        ui.text_style_height(&self.style())
+    }
+
+    /// Chiều rộng của `text` khi nằm trên một dòng (nét đậm, tức là rộng nhất).
+    pub fn width(self, ui: &Ui, text: &str) -> f32 {
+        ui.painter().layout_no_wrap(text.to_owned(), self.bold(ui), Color32::PLACEHOLDER).size().x
+    }
+}
+
+/// Tiêu đề nhóm, số đếm.
+pub const OVERLINE: Text = Text::new("overline", 11.0, 12.0);
+/// Thanh trạng thái, tiêu đề cột.
+pub const CAPTION: Text = Text::new("caption", 11.5, 12.0);
+/// Thông số phụ.
+pub const DETAIL: Text = Text::new("detail", 12.0, 12.0);
+/// Nút dạng viên thuốc.
+pub const PILL: Text = Text::new("pill", 12.0, 14.0);
+/// Dòng phụ dưới tên phim.
+pub const META: Text = Text::new("meta", 12.5, 14.0);
+/// Nút bấm, mô tả phim.
+pub const LABEL: Text = Text::new("label", 13.0, 14.0);
+pub const BODY: Text = Text::new("body", 13.5, 14.0);
+/// Tên phim trong danh sách điện thoại, ô tìm kiếm.
+pub const LIST_TITLE: Text = Text::new("list_title", 14.0, 16.0);
+/// Tiêu đề hộp thoại xác nhận.
+pub const PROMPT: Text = Text::new("prompt", 15.0, 18.0);
+/// Tên phim khi chưa có thông tin chi tiết.
+pub const SUBTITLE: Text = Text::new("subtitle", 16.0, 16.0);
+/// Tiêu đề màn hình trống, tên app.
+pub const HEADLINE: Text = Text::new("headline", 17.0, 18.0);
+/// Tiêu đề trên thanh công cụ.
+pub const TOOLBAR_TITLE: Text = Text::new("toolbar_title", 16.0, 22.0);
+/// Tên phim trong hộp thoại chi tiết.
+pub const TITLE: Text = Text::new("title", 20.0, 22.0);
+
+const ROLES: [Text; 13] = [
+    OVERLINE, CAPTION, DETAIL, PILL, META, LABEL, BODY, LIST_TITLE, PROMPT, SUBTITLE, HEADLINE, TOOLBAR_TITLE, TITLE,
+];
+
+/// Đặt lại mọi cỡ chữ. `scale` đổi cỡ gốc sang cỡ theo cài đặt của hệ thống. Trả về hệ số để
+/// nới các kích thước cố định; chữ nhỏ hơn bình thường thì không co lại.
+pub fn apply_text_sizes(ctx: &egui::Context, touch: bool, scale: impl Fn(f32) -> f32) -> f32 {
+    let base = |role: Text| if touch { role.touch } else { role.desktop };
+    let size = |role: Text| scale(base(role));
+    let mut styles: std::collections::BTreeMap<_, _> =
+        ROLES.iter().map(|role| (role.style(), FontId::proportional(size(*role)))).collect();
+    // Các kiểu chữ có sẵn mà widget của egui dùng.
+    styles.extend([
+        (TextStyle::Small, FontId::proportional(size(OVERLINE))),
+        (TextStyle::Body, FontId::proportional(size(BODY))),
+        (TextStyle::Button, FontId::proportional(size(LABEL))),
+        (TextStyle::Heading, FontId::new(size(TITLE), bold())),
+        (TextStyle::Monospace, FontId::monospace(size(META))),
+    ]);
+    ctx.all_styles_mut(|style| style.text_styles = styles.clone());
+    (size(BODY) / base(BODY)).max(1.0)
 }
 
 // ---------------------------------------------------------------- setup
 
-/// `touch`: nút và mục chọn to hơn cho ngón tay.
+/// `touch`: nút và mục chọn to hơn cho ngón tay. Cỡ chữ đặt riêng bằng [`apply_text_sizes`].
 pub fn setup(ctx: &egui::Context, ui_fonts: UiFonts, touch: bool) {
     setup_fonts(ctx, ui_fonts);
     ctx.set_visuals_of(egui::Theme::Light, visuals(Palette::LIGHT, false));
     ctx.set_visuals_of(egui::Theme::Dark, visuals(Palette::DARK, true));
     ctx.all_styles_mut(|style| {
-        style.text_styles = [
-            (TextStyle::Small, FontId::proportional(11.0)),
-            (TextStyle::Body, FontId::proportional(13.5)),
-            (TextStyle::Button, FontId::proportional(13.0)),
-            (TextStyle::Heading, FontId::new(20.0, bold())),
-            (TextStyle::Monospace, FontId::monospace(12.5)),
-        ]
-        .into();
         let s = &mut style.spacing;
         s.item_spacing = Vec2::new(8.0, 6.0);
         s.button_padding = Vec2::new(12.0, 5.0);
@@ -230,13 +307,13 @@ fn setup_fonts(ctx: &egui::Context, ui_fonts: UiFonts) {
 // ---------------------------------------------------------------- cửa sổ
 
 /// Vẽ nền cửa sổ bo góc (cửa sổ không viền, trong suốt).
-pub fn paint_window(ui: &Ui, chrome: WindowChrome) -> Rect {
+pub fn paint_window(ui: &Ui, chrome: WindowChrome, sidebar_width: f32) -> Rect {
     let p = Palette::of(ui);
     let rect = ui.ctx().content_rect();
     let r = if chrome == WindowChrome::Floating { WINDOW_RADIUS } else { 0 };
     let painter = ui.painter();
     painter.rect_filled(rect, r, p.content);
-    let sidebar = Rect::from_min_max(rect.min, Pos2::new(rect.left() + SIDEBAR_WIDTH, rect.bottom()));
+    let sidebar = Rect::from_min_max(rect.min, Pos2::new(rect.left() + sidebar_width, rect.bottom()));
     painter.rect_filled(
         sidebar,
         CornerRadius { nw: r, sw: r, ne: 0, se: 0 },
@@ -383,7 +460,8 @@ pub fn resize_edges(ctx: &egui::Context, chrome: WindowChrome) {
 pub fn sidebar_item(ui: &mut Ui, selected: bool, icon: &str, label: &str, badge: Option<usize>) -> Response {
     let p = Palette::of(ui);
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, ui.spacing().interact_size.y.max(30.0)), Sense::click());
+    let height = ui.spacing().interact_size.y.max(30.0).max(BODY.height(ui) + 10.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let painter = ui.painter();
     if selected {
         painter.rect_filled(rect, 7, p.accent);
@@ -403,18 +481,19 @@ pub fn sidebar_item(ui: &mut Ui, selected: bool, icon: &str, label: &str, badge:
         Pos2::new(rect.left() + 34.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         label,
-        FontId::proportional(13.5),
+        BODY.font(ui),
         fg,
     );
     if let Some(n) = badge.filter(|n| *n > 0) {
-        let galley = painter.layout_no_wrap(n.to_string(), FontId::new(11.0, bold()), fg);
+        let galley = painter.layout_no_wrap(n.to_string(), OVERLINE.bold(ui), fg);
         let w = (galley.size().x + 12.0).max(20.0);
+        let h = (galley.size().y + 2.0).max(17.0);
         let pill = Rect::from_center_size(
             Pos2::new(rect.right() - 10.0 - w / 2.0, rect.center().y),
-            Vec2::new(w, 17.0),
+            Vec2::new(w, h),
         );
         let bg = if selected { Color32::from_white_alpha(60) } else { p.control_hover };
-        painter.rect_filled(pill, 9, bg);
+        painter.rect_filled(pill, (h / 2.0).ceil(), bg);
         painter.galley(pill.center() - galley.size() / 2.0, galley, fg);
     }
     resp.on_hover_cursor(egui::CursorIcon::Default)
@@ -425,7 +504,7 @@ pub fn section_header(ui: &mut Ui, text: &str) {
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.add_space(10.0);
-        ui.label(RichText::new(text).font(FontId::new(11.0, bold())).color(p.text_tertiary));
+        ui.label(RichText::new(text).font(OVERLINE.bold(ui)).color(p.text_tertiary));
     });
     ui.add_space(2.0);
 }
@@ -434,9 +513,9 @@ pub fn section_header(ui: &mut Ui, text: &str) {
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str)]) -> bool {
     let p = Palette::of(ui);
     let dark = ui.visuals().dark_mode;
-    let font = FontId::proportional(12.5);
+    let font = META.font(ui);
     let pad = 14.0;
-    let h = 26.0;
+    let h = (META.height(ui) + 8.0).max(26.0);
     let widths: Vec<f32> = options
         .iter()
         .map(|(_, l)| ui.painter().layout_no_wrap(l.to_string(), font.clone(), p.text).size().x + pad * 2.0)
@@ -469,7 +548,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
             seg.center(),
             egui::Align2::CENTER_CENTER,
             *label,
-            if selected { FontId::new(12.5, bold()) } else { font.clone() },
+            if selected { META.bold(ui) } else { font.clone() },
             p.text,
         );
         if r.clicked() && !selected {
@@ -486,7 +565,7 @@ pub fn pill_button(ui: &mut Ui, text: &str, color: Color32) -> Response {
     let dark = ui.visuals().dark_mode;
     let bg = color.gamma_multiply(if dark { 0.25 } else { 0.12 });
     ui.add(
-        egui::Button::new(RichText::new(text).color(color).font(FontId::new(12.0, bold())))
+        egui::Button::new(RichText::new(text).color(color).font(PILL.bold(ui)))
             .fill(bg)
             .corner_radius(11)
             .min_size(Vec2::new(0.0, 22.0)),
@@ -544,4 +623,38 @@ pub fn card(ui: &Ui) -> egui::Frame {
 pub fn status_dot(ui: &mut Ui, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
     ui.painter().circle_filled(rect.center(), 4.0, color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn size(ctx: &egui::Context, style: TextStyle) -> f32 {
+        ctx.global_style().text_styles[&style].size
+    }
+
+    #[test]
+    fn text_follows_system_scale() {
+        let ctx = egui::Context::default();
+        assert_eq!(apply_text_sizes(&ctx, true, |s| s), 1.0);
+        assert_eq!(size(&ctx, TextStyle::Body), 14.0);
+        assert_eq!(apply_text_sizes(&ctx, true, |s| s * 1.5), 1.5);
+        assert_eq!(size(&ctx, TextStyle::Body), 21.0);
+        assert_eq!(size(&ctx, LIST_TITLE.style()), 24.0);
+    }
+
+    #[test]
+    fn small_text_does_not_shrink_layout() {
+        let ctx = egui::Context::default();
+        assert_eq!(apply_text_sizes(&ctx, true, |s| s * 0.85), 1.0);
+        assert_eq!(size(&ctx, TextStyle::Body), 14.0 * 0.85);
+    }
+
+    #[test]
+    fn desktop_keeps_its_own_sizes() {
+        let ctx = egui::Context::default();
+        assert_eq!(apply_text_sizes(&ctx, false, |s| s), 1.0);
+        assert_eq!(size(&ctx, TextStyle::Body), 13.5);
+        assert_eq!(size(&ctx, TextStyle::Button), 13.0);
+    }
 }

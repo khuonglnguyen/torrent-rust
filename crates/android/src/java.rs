@@ -16,6 +16,7 @@ type OnText = Box<dyn FnOnce(String) + Send>;
 
 static REPAINT: OnceLock<egui::Context> = OnceLock::new();
 static BACK_PRESSED: AtomicBool = AtomicBool::new(false);
+static TEXT_SIZE_CHANGED: AtomicBool = AtomicBool::new(false);
 static ON_TEXT: Mutex<Option<OnText>> = Mutex::new(None);
 
 pub fn set_repaint_target(ctx: egui::Context) {
@@ -30,6 +31,10 @@ fn repaint() {
 
 pub fn take_back_press() -> bool {
     BACK_PRESSED.swap(false, Ordering::Relaxed)
+}
+
+pub fn take_text_size_change() -> bool {
+    TEXT_SIZE_CHANGED.swap(false, Ordering::Relaxed)
 }
 
 /// Gọi các hàm của `MainActivity`; dùng được từ mọi luồng.
@@ -92,6 +97,13 @@ impl Activity {
         })
     }
 
+    /// Đổi sp sang dp theo cỡ chữ người dùng chọn trong cài đặt Android.
+    pub fn sp_to_dp(&self, sp: f32) -> jni::errors::Result<f32> {
+        self.with(|env, activity| {
+            env.call_method(activity, jni_str!("spToDp"), jni_sig!((jfloat) -> jfloat), &[JValue::Float(sp)])?.f()
+        })
+    }
+
     pub fn show_fatal(&self, message: &str) {
         self.call(jni_str!("showFatal"), jni_sig!((JString) -> void), |env| Ok(vec![Arg::text(env, message)?]));
     }
@@ -146,6 +158,12 @@ impl Arg {
 #[unsafe(no_mangle)]
 extern "system" fn Java_app_movietorrent_MainActivity_onBack(_env: EnvUnowned, _this: JObject) {
     BACK_PRESSED.store(true, Ordering::Relaxed);
+    repaint();
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_app_movietorrent_MainActivity_onTextSizeChanged(_env: EnvUnowned, _this: JObject) {
+    TEXT_SIZE_CHANGED.store(true, Ordering::Relaxed);
     repaint();
 }
 

@@ -5,13 +5,13 @@ use movie_torrent_core::downloader::State;
 use movie_torrent_core::search::Category;
 
 use super::{MovieApp, Tab};
-use crate::theme::{self, Palette, SIDEBAR_WIDTH, TOOLBAR_HEIGHT, WindowChrome};
+use crate::theme::{self, Palette, WindowChrome};
 
 impl MovieApp {
     pub(super) fn ui_sidebar(&mut self, ui: &mut egui::Ui, chrome: WindowChrome) {
         let p = Palette::of(ui);
         // Vùng kéo cửa sổ phía trên sidebar
-        let top = egui::Rect::from_min_size(ui.max_rect().min - egui::vec2(10.0, 16.0), egui::vec2(SIDEBAR_WIDTH, TOOLBAR_HEIGHT));
+        let top = egui::Rect::from_min_size(ui.max_rect().min - egui::vec2(10.0, 16.0), egui::vec2(self.sidebar_width(), self.toolbar_height()));
         theme::drag_region(ui, top, chrome);
 
         if chrome != WindowChrome::None {
@@ -58,7 +58,7 @@ impl MovieApp {
                 ui.add_space(10.0);
                 ui.label(
                     RichText::new(format!("↓ {down:.2}   ↑ {up:.2} MiB/s"))
-                        .size(11.5)
+                        .font(theme::CAPTION.font(ui))
                         .color(p.text_secondary),
                 );
             });
@@ -66,7 +66,7 @@ impl MovieApp {
                 ui.add_space(10.0);
                 ui.label(
                     RichText::new(format!("{} torrent", self.downloads.len()))
-                        .font(theme::title_font(11.5))
+                        .font(theme::CAPTION.bold(ui))
                         .color(p.text_secondary),
                 );
             });

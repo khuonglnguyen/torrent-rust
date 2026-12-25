@@ -17,7 +17,10 @@ impl MovieApp {
                 Tab::Search => "Tìm kiếm",
                 Tab::Downloads => "Đang tải",
             };
-            ui.label(RichText::new(title).font(theme::title_font(16.0)).color(p.text));
+            // Máy tính bảng để chữ to: nhường chỗ cho ô tìm kiếm, vì sidebar đã cho biết đang ở mục nào.
+            if chrome != WindowChrome::None || ui.available_width() >= 500.0 * self.text_scale {
+                ui.label(RichText::new(title).font(theme::TOOLBAR_TITLE.bold(ui)).color(p.text));
+            }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match self.tab {
                 Tab::Search => {
@@ -66,7 +69,10 @@ impl MovieApp {
         let p = Palette::of(ui);
         let ctx = ui.ctx().clone();
         if self.platform.uses_text_dialog() {
-            let size = egui::vec2(width, ui.spacing().interact_size.y);
+            let size = egui::vec2(
+                width.min(ui.available_width().max(120.0)),
+                ui.spacing().interact_size.y.max(theme::LIST_TITLE.height(ui) + 16.0),
+            );
             let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
             ui.painter().rect_filled(rect, 8, p.field);
             let (text, color) = if self.query.is_empty() {
@@ -78,7 +84,7 @@ impl MovieApp {
                 rect.left_center() + egui::vec2(12.0, 0.0),
                 egui::Align2::LEFT_CENTER,
                 text,
-                egui::FontId::proportional(14.0),
+                theme::LIST_TITLE.font(ui),
                 color,
             );
             if resp.clicked() {

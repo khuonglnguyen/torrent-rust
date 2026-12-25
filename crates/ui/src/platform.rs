@@ -56,6 +56,17 @@ pub trait Platform {
     /// Back ở màn hình gốc: đưa app xuống nền.
     fn leave(&self) {}
 
+    /// Đổi cỡ chữ gốc sang cỡ theo cài đặt cỡ chữ của hệ thống. Không nhất thiết tuyến tính:
+    /// từ Android 14, chữ to được phóng ít hơn chữ nhỏ.
+    fn text_size(&self, size: f32) -> f32 {
+        size
+    }
+
+    /// Cài đặt cỡ chữ của hệ thống vừa đổi? Đọc xong thì xoá.
+    fn take_text_size_change(&self) -> bool {
+        false
+    }
+
     /// Chế độ tối của hệ thống, nếu egui không tự nhận ra.
     fn dark_mode(&self) -> Option<bool> {
         None

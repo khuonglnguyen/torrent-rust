@@ -66,6 +66,17 @@ impl Platform for Android {
         self.activity.leave();
     }
 
+    fn text_size(&self, size: f32) -> f32 {
+        self.activity.sp_to_dp(size).unwrap_or_else(|e| {
+            log::error!("không đọc được cỡ chữ hệ thống: {e}");
+            size
+        })
+    }
+
+    fn take_text_size_change(&self) -> bool {
+        java::take_text_size_change()
+    }
+
     fn dark_mode(&self) -> Option<bool> {
         Some(self.app.config().ui_mode_night() == UiModeNight::Yes)
     }
