@@ -23,7 +23,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Gradle calls `cargo ndk` itself, and always builds Rust with the release profile. By default it only builds for 64-bit phones. To add another architecture, for example for an emulator: `rustup target add x86_64-linux-android`, then `./gradlew assembleDebug -Pabis=arm64-v8a,x86_64`.
 
-Debug APKs are signed with each machine's own debug key, so APKs built on two different machines can't be installed over each other. To publish the app, you need to configure your own signing key.
+For an APK to publish, use `./gradlew assembleRelease`; the result is `app/build/outputs/apk/release/app-release.apk`.
+
+Both builds are signed with the machine's own debug key (`~/.android/debug.keystore`), so APKs built on two different machines can't be installed over each other.
 
 The app version comes from `Cargo.toml` in the root directory.
 
@@ -31,12 +33,12 @@ The app version comes from `Cargo.toml` in the root directory.
 
 The app looks for updates in this repository's [GitHub releases](https://github.com/khuonglnguyen/torrent-rust/releases). To publish one:
 
-1. Increase `version` in the root `Cargo.toml` and build the APK.
+1. Increase `version` in the root `Cargo.toml` and build the APK with `./gradlew assembleRelease`.
 2. Create a release whose tag is exactly that version, for example `v0.1.4`, and attach the APK (only one `.apk` file per release).
 
 Things to watch for:
 
-- **Same signing key**: Android refuses to install an update signed with a different key than the installed app. Always build releases with the same key; with debug APKs, that means the same machine (or the same `~/.android/debug.keystore`).
+- **Same signing key**: Android refuses to install an update signed with a different key than the installed app. Always build releases with the same `~/.android/debug.keystore`, and keep a backup of it: without that file, no further updates can be published.
 - **The tag must match the version in `Cargo.toml`**: with a higher tag, the app keeps offering the same update after installing it.
 - Drafts, pre-releases and tags not in `x.y.z` form (such as `v0.1.4-beta`) are ignored. The release description is shown in the update dialog.
 

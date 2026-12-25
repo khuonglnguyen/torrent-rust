@@ -29,6 +29,14 @@ android {
         ndk { abiFilters += abis }
     }
 
+    buildTypes {
+        release {
+            // Installed copies are signed with the debug key; Android rejects updates signed with
+            // any other key.
+            signingConfig = signingConfigs["debug"]
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
