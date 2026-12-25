@@ -1,0 +1,249 @@
+//! Bố cục cho màn hình điện thoại: thanh tiêu đề, một cột nội dung, thanh tab ở đáy.
+
+use eframe::egui::{self, RichText, Stroke};
+use movie_torrent_core::downloader::State;
+use movie_torrent_core::format::human_size;
+use movie_torrent_core::search::{Category, TorrentResult};
+
+use super::widgets::{draw_poster, empty_state, seed_color};
+use super::{MovieApp, SortBy, Tab};
+use crate::theme::{self, Palette};
+
+const TITLE_HEIGHT: f32 = 48.0;
+const TABS_HEIGHT: f32 = 60.0;
+const MARGIN: i8 = 14;
+
+impl MovieApp {
+    pub(super) fn ui_compact(&mut self, ui: &mut egui::Ui) {
+        let p = Palette::of(ui);
+        let ctx = ui.ctx().clone();
+        let bar = egui::Frame::NONE.fill(p.sidebar).inner_margin(egui::Margin::symmetric(MARGIN, 0));
+
+        egui::Panel::top("compact_title")
+            .exact_size(TITLE_HEIGHT)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(bar)
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    let title = match self.tab {
+                        Tab::Search => "Movie Torrent",
+                        Tab::Downloads => "Đang tải",
+                    };
+                    ui.label(RichText::new(title).font(theme::title_font(18.0)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if theme::icon_button(ui, "ℹ", "Giới thiệu").clicked() {
+                            self.show_about = true;
+                        }
+                        if self.tab == Tab::Downloads
+                            && self.platform.can_open_dir()
+                            && theme::icon_button(ui, "📂", "Mở thư mục").clicked()
+                        {
+                            self.platform.open_dir(&self.output_dir);
+                        }
+                        if self.searching {
+                            ui.spinner();
+                        }
+                    });
+                });
+            });
+
+        egui::Panel::bottom("compact_tabs")
+            .exact_size(TABS_HEIGHT)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(bar)
+            .show(ui, |ui| self.compact_tabs(ui));
+
+        egui::Panel::bottom("compact_status")
+            .exact_size(24.0)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(bar)
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(&self.status).size(11.5).color(p.text_secondary)).truncate(),
+                    );
+                });
+            });
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(MARGIN, 10)))
+            .show(ui, |ui| match self.tab {
+                Tab::Search => self.compact_search(ui, &ctx),
+                Tab::Downloads => self.ui_downloads(ui, true),
+            });
+    }
+
+    fn compact_tabs(&mut self, ui: &mut egui::Ui) {
+        let p = Palette::of(ui);
+        let area = ui.max_rect();
+        ui.painter().line_segment(
+            [
+                egui::pos2(ui.ctx().content_rect().left(), area.top()),
+                egui::pos2(ui.ctx().content_rect().right(), area.top()),
+            ],
+            Stroke::new(1.0, p.separator),
+        );
+        let active = self.downloads.iter().filter(|d| d.state == State::Downloading).count();
+        let downloads = if active > 0 { format!("Đang tải ({active})") } else { "Đang tải".into() };
+        let tabs = [(Tab::Search, "🔍", "Tìm kiếm".to_owned()), (Tab::Downloads, "⬇", downloads)];
+        let width = area.width() / tabs.len() as f32;
+        for (i, (tab, icon, label)) in tabs.into_iter().enumerate() {
+            let rect = egui::Rect::from_min_size(
+                area.min + egui::vec2(width * i as f32, 0.0),
+                egui::vec2(width, area.height()),
+            );
+            let resp = ui.interact(rect, ui.scope_id().with(("tab", i)), egui::Sense::click());
+            let color = if self.tab == tab { p.accent } else { p.text_secondary };
+            let text = |dy: f32, text: &str, font: egui::FontId| {
+                ui.painter().text(
+                    rect.center() + egui::vec2(0.0, dy),
+                    egui::Align2::CENTER_CENTER,
+                    text,
+                    font,
+                    color,
+                );
+            };
+            text(-10.0, icon, egui::FontId::proportional(20.0));
+            text(14.0, &label, egui::FontId::proportional(12.0));
+            if resp.clicked() {
+                self.tab = tab;
+            }
+        }
+    }
+
+    fn compact_search(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let p = Palette::of(ui);
+        self.search_field(ui, ui.available_width());
+        ui.add_space(4.0);
+
+        let mut to_download: Option<TorrentResult> = None;
+        let mut to_open: Option<TorrentResult> = None;
+        let mut wanted_posters = Vec::new();
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            self.compact_filters(ui, ctx);
+            ui.add_space(4.0);
+            if self.results.is_empty() {
+                let (icon, title, hint) = if self.searching {
+                    ("⏳", "Đang tìm…", "Đang lấy dữ liệu từ máy chủ, vui lòng chờ trong giây lát.")
+                } else {
+                    ("🎬", "Tìm phim để bắt đầu", "Chạm vào ô tìm kiếm phía trên, hoặc xem Top 100.")
+                };
+                empty_state(ui, icon, title, hint);
+                return;
+            }
+
+            const ROW_H: f32 = 88.0;
+            const THUMB: egui::Vec2 = egui::vec2(48.0, 72.0);
+            const BUTTON_W: f32 = 56.0;
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for t in self.results.iter().filter(|t| t.seeders >= self.min_seeders) {
+                // Cả dòng bấm được; nút "Tải" đặt sau nên vẫn nhận chạm riêng.
+                let (row, resp) =
+                    ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::click());
+                if !ui.is_rect_visible(row) {
+                    continue;
+                }
+                if resp.clicked() {
+                    to_open = Some(t.clone());
+                }
+                ui.painter().line_segment([row.left_bottom(), row.right_bottom()], Stroke::new(1.0, p.separator));
+
+                let key = t.poster_key();
+                let poster = key.as_ref().and_then(|k| self.posters.get(k));
+                let thumb = egui::Rect::from_min_size(row.min + egui::vec2(0.0, (ROW_H - THUMB.y) / 2.0), THUMB);
+                draw_poster(ui, thumb, poster, &p);
+                if let Some(k) = key.filter(|_| poster.is_none()) {
+                    wanted_posters.push(k);
+                }
+
+                let text_rect = egui::Rect::from_min_max(
+                    egui::pos2(thumb.right() + 10.0, thumb.top()),
+                    egui::pos2(row.right() - BUTTON_W - 8.0, thumb.bottom()),
+                );
+                let mut name = egui::text::LayoutJob::simple(
+                    t.name.clone(),
+                    egui::FontId::proportional(14.0),
+                    p.text,
+                    text_rect.width(),
+                );
+                name.wrap.max_rows = 2;
+                name.wrap.break_anywhere = true;
+                let name = ui.painter().layout_job(name);
+                ui.painter().galley(text_rect.min, name, p.text);
+                ui.painter().text(
+                    text_rect.left_bottom(),
+                    egui::Align2::LEFT_BOTTOM,
+                    format!("⬆ {}", t.seeders),
+                    theme::title_font(12.5),
+                    seed_color(&p, t.seeders),
+                );
+                ui.painter().text(
+                    text_rect.left_bottom() + egui::vec2(64.0, 0.0),
+                    egui::Align2::LEFT_BOTTOM,
+                    format!("⬇ {}   {}", t.leechers, human_size(t.size)),
+                    egui::FontId::proportional(12.5),
+                    p.text_secondary,
+                );
+
+                let button = egui::Rect::from_center_size(
+                    egui::pos2(row.right() - BUTTON_W / 2.0, row.center().y),
+                    egui::vec2(BUTTON_W, 40.0),
+                );
+                let mut button_ui = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(button)
+                        .layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight)),
+                );
+                if theme::pill_button(&mut button_ui, "Tải", p.accent).clicked() {
+                    to_download = Some(t.clone());
+                }
+            }
+        });
+        self.request_posters(ctx, wanted_posters);
+        if let Some(t) = to_download {
+            self.start_download(ctx, &t);
+        }
+        if let Some(t) = to_open {
+            self.open_details(ctx, t.name.clone(), Some(t));
+        }
+    }
+
+    fn compact_filters(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.horizontal_wrapped(|ui| {
+            let mut category = self.category;
+            egui::ComboBox::from_id_salt("category").selected_text(category.label()).show_ui(ui, |ui| {
+                for c in Category::ALL {
+                    ui.selectable_value(&mut category, c, c.label());
+                }
+            });
+            if category != self.category {
+                self.category = category;
+                let top100 = self.query.trim().is_empty();
+                self.start_search(ctx, top100);
+            }
+            if ui.add_enabled(!self.searching, egui::Button::new("🔥 Top 100")).clicked() {
+                self.start_search(ctx, true);
+            }
+            let sort_label = |s: SortBy| match s {
+                SortBy::Seeders => "Nhiều seed",
+                SortBy::Size => "Dung lượng",
+                SortBy::Added => "Mới nhất",
+                SortBy::Name => "Tên",
+            };
+            let mut sort = self.sort_by;
+            egui::ComboBox::from_id_salt("sort").selected_text(sort_label(sort)).show_ui(ui, |ui| {
+                for s in [SortBy::Seeders, SortBy::Size, SortBy::Added, SortBy::Name] {
+                    ui.selectable_value(&mut sort, s, sort_label(s));
+                }
+            });
+            if sort != self.sort_by {
+                self.sort_by = sort;
+                self.apply_sort();
+            }
+            self.seed_filter(ui);
+        });
+    }
+}

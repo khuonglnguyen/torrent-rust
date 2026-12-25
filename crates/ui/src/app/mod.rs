@@ -1,5 +1,6 @@
 //! Ứng dụng egui: trạng thái, tác vụ nền và khung cửa sổ. Từng màn hình nằm ở module con.
 
+mod compact;
 mod dialogs;
 mod downloads;
 mod search;
@@ -26,6 +27,8 @@ enum Msg {
     Status(String),
     /// Người dùng vừa chọn thư mục lưu mới.
     OutputDir(PathBuf),
+    /// Người dùng vừa nhập từ khoá qua hộp thoại của hệ điều hành.
+    Query(String),
     Poster(String, Option<egui::ColorImage>),
     Details(String, Result<Option<(MovieDetails, Option<egui::ColorImage>)>, String>),
 }
@@ -54,6 +57,9 @@ enum Poster {
 
 /// Số request poster chạy song song.
 const POSTER_CONCURRENCY: usize = 6;
+
+/// Cạnh ngắn của màn hình (điểm) nhỏ hơn mức này thì dùng bố cục điện thoại.
+const COMPACT_BELOW: f32 = 600.0;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Tab {
@@ -108,8 +114,13 @@ impl MovieApp {
         output_dir: PathBuf,
         platform: Box<dyn Platform>,
     ) -> anyhow::Result<Self> {
-        theme::setup(&cc.egui_ctx, platform.fonts());
+        theme::setup(&cc.egui_ctx, platform.fonts(), !platform.has_window());
         let (tx, rx) = channel();
+        let status = if platform.uses_text_dialog() {
+            "Chạm vào ô tìm kiếm để bắt đầu."
+        } else {
+            "Nhập tên phim rồi bấm Enter để tìm."
+        };
         Ok(Self {
             handle: rt.handle().clone(),
             rt: Some(rt),
@@ -125,7 +136,7 @@ impl MovieApp {
             sort_by: SortBy::Seeders,
             min_seeders: 1,
             searching: false,
-            status: "Nhập tên phim rồi bấm Enter để tìm.".into(),
+            status: status.into(),
             output_dir,
             downloads: Vec::new(),
             last_refresh: Instant::now() - Duration::from_secs(10),
@@ -265,6 +276,20 @@ impl MovieApp {
         );
     }
 
+    /// Nút Back của hệ thống: đóng hộp thoại, rồi về tab Tìm kiếm, rồi rời app.
+    fn go_back(&mut self) {
+        if self.confirm_remove.take().is_some() || self.detail_view.take().is_some() {
+            return;
+        }
+        if self.show_about {
+            self.show_about = false;
+        } else if self.tab != Tab::Search {
+            self.tab = Tab::Search;
+        } else {
+            self.platform.leave();
+        }
+    }
+
     fn poll_messages(&mut self, ctx: &egui::Context) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
@@ -282,6 +307,11 @@ impl MovieApp {
                 Msg::OutputDir(dir) => {
                     self.output_dir = dir;
                     self.status = "Torrent thêm mới sẽ được lưu vào thư mục vừa chọn.".into();
+                }
+                Msg::Query(q) => {
+                    self.query = q;
+                    self.tab = Tab::Search;
+                    self.start_search(ctx, false);
                 }
                 Msg::Poster(key, img) => {
                     let entry = match img {
@@ -321,49 +351,9 @@ impl MovieApp {
     }
 }
 
-impl eframe::App for MovieApp {
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0, 0.0, 0.0, 0.0]
-    }
-
-    fn on_exit(&mut self) {
-        // Dừng session torrent (lưu fastresume, đóng kết nối) nhưng không chờ quá lâu.
-        self.handle.block_on(self.downloader.shutdown(Duration::from_secs(3)));
-        // Drop Runtime mặc định chờ mọi task blocking kết thúc -> treo cửa sổ.
-        // Tắt ở chế độ nền để thoát ngay.
-        if let Some(rt) = self.rt.take() {
-            rt.shutdown_background();
-        }
-    }
-
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll_messages(ctx);
-        if self.last_refresh.elapsed() >= Duration::from_millis(500) {
-            self.downloads = self.downloader.list();
-            self.last_refresh = Instant::now();
-        }
-        // Cập nhật tiến độ đều đặn khi đang có torrent hoạt động.
-        if self
-            .downloads
-            .iter()
-            .any(|d| matches!(d.state, State::Downloading | State::Initializing))
-            || self.searching
-        {
-            ctx.request_repaint_after(Duration::from_millis(500));
-        } else {
-            ctx.request_repaint_after(Duration::from_secs(2));
-        }
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-        let chrome = if !self.platform.has_window() {
-            WindowChrome::None
-        } else if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
-            WindowChrome::Maximized
-        } else {
-            WindowChrome::Floating
-        };
+impl MovieApp {
+    /// Bố cục desktop và máy tính bảng: sidebar, thanh công cụ, bảng kết quả.
+    fn ui_wide(&mut self, ui: &mut egui::Ui, chrome: WindowChrome) {
         theme::paint_window(ui, chrome);
         let p = Palette::of(ui);
 
@@ -409,8 +399,69 @@ impl eframe::App for MovieApp {
             .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(20, 14)))
             .show(ui, |ui| match self.tab {
                 Tab::Search => self.ui_search(ui),
-                Tab::Downloads => self.ui_downloads(ui),
+                Tab::Downloads => self.ui_downloads(ui, false),
             });
+    }
+}
+
+impl eframe::App for MovieApp {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0, 0.0, 0.0, 0.0]
+    }
+
+    fn on_exit(&mut self) {
+        // Dừng session torrent (lưu fastresume, đóng kết nối) nhưng không chờ quá lâu.
+        self.handle.block_on(self.downloader.shutdown(Duration::from_secs(3)));
+        // Drop Runtime mặc định chờ mọi task blocking kết thúc -> treo cửa sổ.
+        // Tắt ở chế độ nền để thoát ngay.
+        if let Some(rt) = self.rt.take() {
+            rt.shutdown_background();
+        }
+    }
+
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_messages(ctx);
+        if self.platform.take_back_press() {
+            self.go_back();
+        }
+        if let Some(dark) = self.platform.dark_mode() {
+            let theme = if dark { egui::Theme::Dark } else { egui::Theme::Light };
+            if ctx.theme() != theme {
+                ctx.set_theme(theme);
+            }
+        }
+        if self.last_refresh.elapsed() >= Duration::from_millis(500) {
+            self.downloads = self.downloader.list();
+            self.last_refresh = Instant::now();
+        }
+        // Cập nhật tiến độ đều đặn khi đang có torrent hoạt động.
+        if self
+            .downloads
+            .iter()
+            .any(|d| matches!(d.state, State::Downloading | State::Initializing))
+            || self.searching
+        {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        } else {
+            ctx.request_repaint_after(Duration::from_secs(2));
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let chrome = if !self.platform.has_window() {
+            WindowChrome::None
+        } else if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+            WindowChrome::Maximized
+        } else {
+            WindowChrome::Floating
+        };
+        if chrome == WindowChrome::None && ctx.content_rect().size().min_elem() < COMPACT_BELOW {
+            ui.painter().rect_filled(ctx.viewport_rect(), 0, Palette::of(ui).content);
+            self.ui_compact(ui);
+        } else {
+            self.ui_wide(ui, chrome);
+        }
 
         self.ui_confirm_remove(&ctx);
         self.ui_about(&ctx);

@@ -10,11 +10,11 @@ use super::widgets::{draw_poster, empty_state, state_color};
 use crate::theme::{self, Palette};
 
 impl MovieApp {
-    pub(super) fn ui_downloads(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn ui_downloads(&mut self, ui: &mut egui::Ui, compact: bool) {
         let p = Palette::of(ui);
         let ctx = ui.ctx().clone();
 
-        ui.horizontal(|ui| {
+        row(ui, compact, |ui| {
             ui.label(RichText::new("Lưu tại").color(p.text_secondary));
             ui.label(
                 RichText::new(self.output_dir.display().to_string())
@@ -63,7 +63,7 @@ impl MovieApp {
                             ui.add_space(4.0);
                             ui.vertical(|ui| {
                                 ui.horizontal(|ui| {
-                                    let w = (ui.available_width() - 80.0).max(80.0);
+                                    let w = (ui.available_width() - 2.0 * ui.spacing().interact_size.y - 28.0).max(80.0);
                                     ui.scope(|ui| {
                                         ui.set_max_width(w);
                                         ui.add(
@@ -106,7 +106,7 @@ impl MovieApp {
                                 };
                                 theme::progress(ui, d.fraction(), bar);
                                 ui.add_space(2.0);
-                                ui.horizontal(|ui| {
+                                row(ui, compact, |ui| {
                                     let small = |s: String| RichText::new(s).size(12.0).color(p.text_secondary);
                                     theme::status_dot(ui, color);
                                     ui.label(RichText::new(d.state.label()).size(12.0).color(color));
@@ -145,5 +145,18 @@ impl MovieApp {
         if remove_req.is_some() {
             self.confirm_remove = remove_req;
         }
+    }
+}
+
+/// Một dòng ngang; màn hình hẹp thì cho xuống dòng.
+fn row(ui: &mut egui::Ui, wrap: bool, content: impl FnOnce(&mut egui::Ui)) {
+    if wrap {
+        ui.scope(|ui| {
+            // Dòng chỉ có chữ, không cần cao như nút bấm.
+            ui.spacing_mut().interact_size.y = 18.0;
+            ui.horizontal_wrapped(content);
+        });
+    } else {
+        ui.horizontal(content);
     }
 }

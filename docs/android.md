@@ -1,29 +1,42 @@
-# Chuẩn bị cho bản Android
+# Bản Android
 
-Chưa có app Android. `crates/core` và `crates/ui` đã compile được cho `aarch64-linux-android`; tài liệu này ghi những gì crate Android cần làm.
+Giao diện egui và engine tải dùng chung với desktop (`crates/ui`, `crates/core`). Phần riêng của Android:
 
-## Kiểm tra compile
+| Thư mục | Vai trò |
+|---|---|
+| `crates/android` | Thư viện Rust: `android_main`, cài đặt `Platform`, cầu nối JNI |
+| `android/` | Project Gradle: activity, foreground service, kiểm tra chứng chỉ, icon |
+
+## Build
+
+Cần JDK 17+, Android SDK (platform 36), NDK 28.2.13676358 và Rust:
 
 ```bash
 rustup target add aarch64-linux-android
-export NDK_BIN=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
-export CC_aarch64_linux_android=$NDK_BIN/aarch64-linux-android26-clang
-export CXX_aarch64_linux_android=$NDK_BIN/aarch64-linux-android26-clang++
-export AR_aarch64_linux_android=$NDK_BIN/llvm-ar
+cargo install cargo-ndk
 
-cargo check --target aarch64-linux-android -p movie-torrent-core
-cargo check --target aarch64-linux-android -p movie-torrent-ui --features eframe/android-game-activity
+export ANDROID_HOME=~/Android/Sdk      # nơi cài Android SDK
+cd android
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Chọn giao diện
+Gradle tự gọi `cargo ndk`, và luôn build Rust ở profile release. Mặc định chỉ build cho điện thoại 64-bit. Muốn thêm kiến trúc khác, ví dụ cho máy ảo: `rustup target add x86_64-linux-android` rồi `./gradlew assembleDebug -Pabis=arm64-v8a,x86_64`.
 
-- **Dùng lại egui**: tạo `crates/android` (`cdylib`), phụ thuộc `core` và `ui`, tự cài đặt `Platform` rồi gọi `MovieApp::new`. Bố cục hiện tại dành cho màn hình rộng (sidebar 220 px, bảng nhiều cột, hộp thoại 640 px) nên phải làm thêm bố cục cho điện thoại trong `crates/ui/src/app`.
-- **Kotlin/Compose**: chỉ dùng `core`, nối qua JNI hoặc UniFFI.
+APK debug được ký bằng khoá debug của từng máy, nên APK build ở hai máy khác nhau không cài đè lên nhau được. Muốn phát hành thì cần cấu hình khoá ký riêng.
 
-## Việc bắt buộc của crate Android
+Phiên bản app lấy từ `Cargo.toml` ở thư mục gốc.
 
-1. **Khởi tạo TLS trước mọi request.** `reqwest` dùng `rustls-platform-verifier`, trên Android sẽ panic nếu chưa gọi `rustls_platform_verifier::android::init_with_env(...)`. Phải kèm thành phần Kotlin của thư viện này trong Gradle.
-2. **Truyền `state_dir`** trong `DownloaderConfig` (ví dụ `Context.getFilesDir()`). Android không có thư mục mặc định, bỏ trống sẽ lỗi khi khởi tạo.
-3. **Truyền `output_dir` là đường dẫn thật**, ví dụ `Context.getExternalFilesDir()`. `librqbit` ghi file trực tiếp nên không nhận URI `content://` của bộ chọn thư mục.
-4. **`Platform`**: `has_window()` trả `false` để ẩn nút cửa sổ; `has_folders()` trả `false` nếu chưa hỗ trợ đổi thư mục.
-5. **Quyền và chạy nền**: khai báo `INTERNET`; cần foreground service để tải tiếp khi app bị ẩn.
+## Cách hoạt động
+
+- **Nơi lưu phim**: `Download/MovieTorrent` từ Android 11; bản cũ hơn dùng thư mục riêng của app (`Android/data/app.movietorrent/files/Movies`).
+- **Chạy nền**: khi có torrent đang tải, `DownloadService` giữ app sống và hiện tiến độ. Tải xong thì service tự dừng. Vuốt app khỏi danh sách gần đây là thoát hẳn; mở lại sẽ tải tiếp.
+- **Nhập chữ**: qua hộp thoại của Android, vì winit bỏ qua chữ từ bàn phím mềm của `GameActivity`.
+- **Bố cục**: cạnh ngắn của màn hình dưới 600 dp dùng `crates/ui/src/app/compact.rs`; máy tính bảng dùng bố cục như desktop.
+
+## Những chỗ dễ vướng
+
+- **`targetSdk` là 34 có chủ đích**: từ 35, Android giới hạn service loại `dataSync` 6 giờ mỗi ngày.
+- **Activity bị tạo lại**: winit chỉ tạo được một event loop trong mỗi tiến trình. Khi hệ thống buộc tạo lại activity, `RestartActivity` mở lại app ở tiến trình mới.
+- **`CertificateVerifier.java`** là phần Java mà crate `rustls-platform-verifier` gọi tới. Tên lớp và chữ ký hàm phải khớp phiên bản crate đó; khi nâng phiên bản nhớ kiểm tra lại. Bản này không kiểm tra chứng chỉ bị thu hồi.
+- **`games-activity`** phải đúng phiên bản mà crate `android-activity` hỗ trợ.

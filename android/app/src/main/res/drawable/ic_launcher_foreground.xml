@@ -1,0 +1,11 @@
+<!-- Vẽ lại từ assets/movie-torrent.svg, thu vào vùng an toàn của adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="256" android:viewportHeight="256">
+    <group android:pivotX="128" android:pivotY="128" android:scaleX="0.55" android:scaleY="0.55" android:translateY="-9">
+        <path android:fillColor="#E94B3C" android:pathData="M54,64h148a14,14 0,0 1,14 14v92a14,14 0,0 1,-14 14h-148a14,14 0,0 1,-14 -14v-92a14,14 0,0 1,14 -14z" />
+        <path android:fillColor="#1E2A3A" android:pathData="M52,72h16v12h-16zM84,72h16v12h-16zM116,72h16v12h-16zM148,72h16v12h-16zM180,72h16v12h-16zM52,164h16v12h-16zM84,164h16v12h-16zM116,164h16v12h-16zM148,164h16v12h-16zM180,164h16v12h-16z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M110,100L150,124L110,148Z" />
+        <path android:strokeColor="#4CD964" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M128,196v28M112,210l16,16l16,-16" />
+    </group>
+</vector>

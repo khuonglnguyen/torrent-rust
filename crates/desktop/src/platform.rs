@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use eframe::egui::FontData;
 use movie_torrent_ui::Platform;
 use movie_torrent_ui::platform::UiFonts;
 
@@ -25,7 +26,7 @@ impl Platform for Desktop {
             "/usr/share/fonts/truetype/ubuntu/Ubuntu-M.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         ];
-        let load = |list: &[&str]| list.iter().find_map(|p| std::fs::read(p).ok());
+        let load = |list: &[&str]| list.iter().find_map(|p| std::fs::read(p).ok()).map(FontData::from_owned);
         UiFonts { regular: load(REGULAR), bold: load(BOLD) }
     }
 
@@ -33,12 +34,16 @@ impl Platform for Desktop {
         true
     }
 
-    fn has_folders(&self) -> bool {
+    fn can_open_dir(&self) -> bool {
         true
     }
 
     fn open_dir(&self, dir: &Path) {
         let _ = Command::new("xdg-open").arg(dir).spawn();
+    }
+
+    fn can_pick_dir(&self) -> bool {
+        true
     }
 
     fn pick_dir(&self, current: &Path, on_picked: Box<dyn FnOnce(PathBuf) + Send>) {

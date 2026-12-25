@@ -1,8 +1,8 @@
 # Movie Torrent
 
-Ứng dụng desktop cho Ubuntu, viết bằng Rust: tìm phim trên The Pirate Bay (qua API apibay.org) rồi tải torrent ngay trong app, không cần cài µTorrent hay client nào khác.
+Ứng dụng cho Ubuntu và Android, viết bằng Rust: tìm phim trên The Pirate Bay (qua API apibay.org) rồi tải torrent ngay trong app, không cần cài µTorrent hay client nào khác.
 
-## Build và chạy
+## Build và chạy trên Ubuntu
 
 ```bash
 # Cần Rust (rustup). Không cần libssl-dev vì dùng rustls.
@@ -28,10 +28,11 @@ Project là một Cargo workspace; phần dùng chung tách khỏi phần riêng
 | `crates/core` | Tìm kiếm (apibay.org, IMDb) và engine tải `librqbit`. Không có giao diện, không gắn với hệ điều hành |
 | `crates/ui` | Giao diện `egui`; gọi hệ điều hành qua trait `Platform` |
 | `crates/desktop` | Bản Ubuntu: cửa sổ, font hệ thống, chọn và mở thư mục, đóng gói `.deb` |
+| `crates/android`, `android/` | Bản Android: thư viện Rust và project Gradle |
 
 Đóng gói: `cargo deb -p movie-torrent`. Chạy test: `cargo test --workspace`.
 
-Muốn làm bản Android, xem [docs/android.md](docs/android.md).
+Build và cách hoạt động của bản Android: xem [docs/android.md](docs/android.md).
 
 ## Lưu ý
 

@@ -106,7 +106,8 @@ pub fn title_font(size: f32) -> FontId {
 
 // ---------------------------------------------------------------- setup
 
-pub fn setup(ctx: &egui::Context, ui_fonts: UiFonts) {
+/// `touch`: nút và mục chọn to hơn cho ngón tay.
+pub fn setup(ctx: &egui::Context, ui_fonts: UiFonts, touch: bool) {
     setup_fonts(ctx, ui_fonts);
     ctx.set_visuals_of(egui::Theme::Light, visuals(Palette::LIGHT, false));
     ctx.set_visuals_of(egui::Theme::Dark, visuals(Palette::DARK, true));
@@ -122,7 +123,7 @@ pub fn setup(ctx: &egui::Context, ui_fonts: UiFonts) {
         let s = &mut style.spacing;
         s.item_spacing = Vec2::new(8.0, 6.0);
         s.button_padding = Vec2::new(12.0, 5.0);
-        s.interact_size = Vec2::new(28.0, 26.0);
+        s.interact_size = if touch { Vec2::splat(40.0) } else { Vec2::new(28.0, 26.0) };
         s.menu_margin = Margin::same(6);
         s.window_margin = Margin::same(20);
         s.combo_height = 300.0;
@@ -192,10 +193,10 @@ fn setup_fonts(ctx: &egui::Context, ui_fonts: UiFonts) {
         .cloned()
         .unwrap_or_default();
 
-    if let Some(bytes) = ui_fonts.regular {
+    if let Some(font) = ui_fonts.regular {
         fonts
             .font_data
-            .insert("ui".into(), Arc::new(egui::FontData::from_owned(bytes)));
+            .insert("ui".into(), Arc::new(font));
         fonts
             .families
             .entry(FontFamily::Proportional)
@@ -208,10 +209,10 @@ fn setup_fonts(ctx: &egui::Context, ui_fonts: UiFonts) {
             .push("ui".into());
     }
     let mut bold_family = Vec::new();
-    if let Some(bytes) = ui_fonts.bold {
+    if let Some(font) = ui_fonts.bold {
         fonts
             .font_data
-            .insert("ui-bold".into(), Arc::new(egui::FontData::from_owned(bytes)));
+            .insert("ui-bold".into(), Arc::new(font));
         bold_family.push("ui-bold".to_owned());
     }
     // Fallback: font thường + các font mặc định (emoji, ký hiệu).
@@ -382,7 +383,7 @@ pub fn resize_edges(ctx: &egui::Context, chrome: WindowChrome) {
 pub fn sidebar_item(ui: &mut Ui, selected: bool, icon: &str, label: &str, badge: Option<usize>) -> Response {
     let p = Palette::of(ui);
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, ui.spacing().interact_size.y.max(30.0)), Sense::click());
     let painter = ui.painter();
     if selected {
         painter.rect_filled(rect, 7, p.accent);
@@ -495,7 +496,7 @@ pub fn pill_button(ui: &mut Ui, text: &str, color: Color32) -> Response {
 /// Nút biểu tượng tròn, không viền (giống nút trong toolbar macOS).
 pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str) -> Response {
     let p = Palette::of(ui);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(ui.spacing().interact_size.y), Sense::click());
     if resp.hovered() {
         ui.painter().rect_filled(rect, 6, p.control);
     }

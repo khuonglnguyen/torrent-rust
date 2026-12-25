@@ -27,8 +27,7 @@ impl MovieApp {
                 self.apply_sort();
             }
             ui.add_space(12.0);
-            ui.label(RichText::new("Seeders tối thiểu").color(p.text_secondary));
-            ui.add(egui::DragValue::new(&mut self.min_seeders).range(0..=10_000));
+            self.seed_filter(ui);
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let shown = self
@@ -191,7 +190,7 @@ impl MovieApp {
                             to_download = Some(t.clone());
                         }
                         if theme::icon_button(ui, "🧲", "Copy magnet link").clicked() {
-                            ui.ctx().copy_text(t.magnet());
+                            self.platform.copy_text(ui.ctx(), t.magnet());
                         }
                     },
                 );
@@ -205,5 +204,23 @@ impl MovieApp {
         if let Some(t) = to_open {
             self.open_details(&ctx, t.name.clone(), Some(t));
         }
+    }
+
+    /// Bộ lọc số seeders tối thiểu.
+    pub(super) fn seed_filter(&mut self, ui: &mut egui::Ui) {
+        if self.platform.uses_text_dialog() {
+            // Không gõ số trực tiếp được nên cho chọn từ danh sách.
+            egui::ComboBox::from_id_salt("min_seeders")
+                .selected_text(format!("Seed ≥ {}", self.min_seeders))
+                .show_ui(ui, |ui| {
+                    for n in [0, 1, 5, 10, 50, 100] {
+                        ui.selectable_value(&mut self.min_seeders, n, format!("Seed ≥ {n}"));
+                    }
+                });
+            return;
+        }
+        let p = Palette::of(ui);
+        ui.label(RichText::new("Seeders tối thiểu").color(p.text_secondary));
+        ui.add(egui::DragValue::new(&mut self.min_seeders).range(0..=10_000));
     }
 }

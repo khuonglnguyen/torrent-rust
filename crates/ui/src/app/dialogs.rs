@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, Color32, RichText};
 use movie_torrent_core::format::{format_date, human_size};
+use movie_torrent_core::search::MovieDetails;
 
 use super::widgets::{draw_poster, info_row, modal_frame, seed_color, tag};
 use super::{Details, MovieApp, Poster};
@@ -26,7 +27,7 @@ impl MovieApp {
                     ui.label(RichText::new(&name).size(12.0).color(p.text_secondary));
                     ui.add_space(16.0);
 
-                    let full = egui::vec2(ui.available_width(), 28.0);
+                    let full = egui::vec2(ui.available_width(), ui.spacing().interact_size.y.max(28.0));
                     if ui
                         .add(
                             egui::Button::new(
@@ -61,7 +62,11 @@ impl MovieApp {
 
     pub(super) fn ui_details(&mut self, ctx: &egui::Context) {
         let Some(view) = &self.detail_view else { return };
-        const POSTER: egui::Vec2 = egui::vec2(200.0, 296.0);
+        // Lề hộp thoại (22 mỗi bên) và khoảng hở tới mép màn hình.
+        let screen = ctx.content_rect().size();
+        let width = (screen.x - 68.0).min(640.0);
+        let compact = width < 520.0 || screen.y < 480.0;
+        let poster_size = if compact { egui::vec2(110.0, 163.0) } else { egui::vec2(200.0, 296.0) };
         let state = view.key.as_ref().and_then(|k| self.details.get(k));
         let mut close = false;
         let mut download = false;
@@ -69,157 +74,180 @@ impl MovieApp {
             .frame(modal_frame(ctx))
             .show(ctx, |ui| {
                 let p = Palette::of(ui);
-                ui.set_width(640.0);
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 18.0;
-                    // Poster lớn; chưa có thì dùng tạm ảnh nhỏ đã tải
-                    let (rect, _) = ui.allocate_exact_size(POSTER, egui::Sense::hover());
-                    match state {
-                        Some(Details::Ready(_, Some(tex))) => {
-                            draw_poster(ui, rect, Some(&Poster::Ready(tex.clone())), &p)
-                        }
-                        _ => {
-                            let small = view.key.as_ref().and_then(|k| self.posters.get(k));
-                            draw_poster(ui, rect, small, &p);
-                            if matches!(state, Some(Details::Loading)) {
-                                egui::Spinner::new()
-                                    .size(22.0)
-                                    .paint_at(ui, egui::Rect::from_center_size(rect.center(), egui::vec2(22.0, 22.0)));
-                            }
-                        }
-                    }
-
-                    ui.vertical(|ui| {
-                        ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = 6.0;
+                ui.set_width(width);
+                let body = |ui: &mut egui::Ui| {
+                    // Phần này chỉ có chữ, không cần dòng cao như nút bấm.
+                    ui.spacing_mut().interact_size.y = 18.0;
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 18.0;
+                        // Poster lớn; chưa có thì dùng tạm ảnh nhỏ đã tải
+                        let (rect, _) = ui.allocate_exact_size(poster_size, egui::Sense::hover());
                         match state {
-                            Some(Details::Ready(d, _)) => {
-                                ui.add(egui::Label::new(RichText::new(&d.title).font(theme::title_font(20.0))).wrap());
-                                let mut meta = Vec::new();
-                                if !d.year.is_empty() {
-                                    meta.push(d.year.clone());
+                            Some(Details::Ready(_, Some(tex))) => {
+                                draw_poster(ui, rect, Some(&Poster::Ready(tex.clone())), &p)
+                            }
+                            _ => {
+                                let small = view.key.as_ref().and_then(|k| self.posters.get(k));
+                                draw_poster(ui, rect, small, &p);
+                                if matches!(state, Some(Details::Loading)) {
+                                    egui::Spinner::new()
+                                        .size(22.0)
+                                        .paint_at(ui, egui::Rect::from_center_size(rect.center(), egui::vec2(22.0, 22.0)));
                                 }
-                                meta.push(if d.is_series { "Phim bộ".into() } else { "Phim lẻ".into() });
-                                if !d.runtime.is_empty() {
-                                    meta.push(d.runtime.clone());
-                                }
-                                ui.horizontal_wrapped(|ui| {
-                                    if !d.rating.is_empty() {
-                                        ui.label(
-                                            RichText::new(format!("⭐ {}", d.rating))
-                                                .font(theme::title_font(13.0))
-                                                .color(p.orange),
-                                        );
-                                        ui.label(RichText::new("·").color(p.text_tertiary));
+                            }
+                        }
+
+                        ui.vertical(|ui| {
+                            ui.set_width(ui.available_width());
+                            ui.spacing_mut().item_spacing.y = 6.0;
+                            match state {
+                                Some(Details::Ready(d, _)) => {
+                                    ui.add(egui::Label::new(RichText::new(&d.title).font(theme::title_font(20.0))).wrap());
+                                    let mut meta = Vec::new();
+                                    if !d.year.is_empty() {
+                                        meta.push(d.year.clone());
                                     }
-                                    ui.label(RichText::new(meta.join("  ·  ")).size(12.5).color(p.text_secondary));
-                                });
-                                if !d.genres.is_empty() {
+                                    meta.push(if d.is_series { "Phim bộ".into() } else { "Phim lẻ".into() });
+                                    if !d.runtime.is_empty() {
+                                        meta.push(d.runtime.clone());
+                                    }
                                     ui.horizontal_wrapped(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 4.0;
-                                        for g in &d.genres {
-                                            tag(ui, g, &p);
+                                        if !d.rating.is_empty() {
+                                            ui.label(
+                                                RichText::new(format!("⭐ {}", d.rating))
+                                                    .font(theme::title_font(13.0))
+                                                    .color(p.orange),
+                                            );
+                                            ui.label(RichText::new("·").color(p.text_tertiary));
                                         }
+                                        ui.label(RichText::new(meta.join("  ·  ")).size(12.5).color(p.text_secondary));
+                                    });
+                                    if compact {
+                                        ui.label(RichText::new(d.genres.join(", ")).size(12.5).color(p.accent));
+                                    } else if !d.genres.is_empty() {
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 4.0;
+                                            for g in &d.genres {
+                                                tag(ui, g, &p);
+                                            }
+                                        });
+                                    }
+                                    if !compact {
+                                        details_text(ui, &p, d, true);
+                                    }
+                                }
+                                Some(Details::Loading) => {
+                                    ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                    ui.horizontal(|ui| {
+                                        ui.spinner();
+                                        ui.label(RichText::new("Đang tải thông tin phim…").color(p.text_secondary));
                                     });
                                 }
-                                ui.add_space(2.0);
-                                if d.description.is_empty() {
-                                    ui.label(RichText::new("Chưa có mô tả.").italics().color(p.text_secondary));
-                                } else {
-                                    egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
-                                        ui.add(egui::Label::new(RichText::new(&d.description).size(13.0)).wrap());
-                                    });
+                                Some(Details::Failed(e)) => {
+                                    ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                    ui.label(RichText::new(format!("Không tải được thông tin: {e}")).color(p.red));
                                 }
-                                ui.add_space(2.0);
-                                info_row(ui, &p, "Đạo diễn", &d.director.join(", "));
-                                info_row(ui, &p, "Diễn viên", &d.cast.join(", "));
-                                info_row(ui, &p, "Giải thưởng", &d.awards);
-                            }
-                            Some(Details::Loading) => {
-                                ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
-                                ui.horizontal(|ui| {
-                                    ui.spinner();
-                                    ui.label(RichText::new("Đang tải thông tin phim…").color(p.text_secondary));
-                                });
-                            }
-                            Some(Details::Failed(e)) => {
-                                ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
-                                ui.label(RichText::new(format!("Không tải được thông tin: {e}")).color(p.red));
-                            }
-                            Some(Details::Missing) | None => {
-                                ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
-                                ui.label(
-                                    RichText::new("Không tìm thấy thông tin phim này trên IMDb.")
-                                        .color(p.text_secondary),
-                                );
-                            }
-                        }
-                    });
-                });
-
-                if let Some(t) = &view.torrent {
-                    ui.add_space(14.0);
-                    ui.separator();
-                    ui.add_space(6.0);
-                    ui.label(RichText::new("TORRENT").font(theme::title_font(11.0)).color(p.text_secondary));
-                    ui.add(egui::Label::new(RichText::new(&t.name).size(12.5)).wrap());
-                    ui.horizontal_wrapped(|ui| {
-                        let small = |s: String| RichText::new(s).size(12.0).color(p.text_secondary);
-                        ui.label(small(human_size(t.size)));
-                        ui.label(
-                            RichText::new(format!("·  {} seed", t.seeders))
-                                .size(12.0)
-                                .color(seed_color(&p, t.seeders)),
-                        );
-                        ui.label(small(format!("·  {} leech", t.leechers)));
-                        if !t.username.is_empty() {
-                            ui.label(small(format!("·  {}", t.username)));
-                        }
-                        if t.added > 0 {
-                            ui.label(small(format!("·  {}", format_date(t.added))));
-                        }
-                    });
-                }
-
-                ui.add_space(14.0);
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let btn = |text: &str| egui::Button::new(RichText::new(text).font(theme::title_font(13.0))).min_size(egui::vec2(0.0, 28.0));
-                        if let Some(t) = &view.torrent {
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new("⬇ Tải").color(Color32::WHITE).font(theme::title_font(13.0)),
-                                    )
-                                    .fill(p.accent)
-                                    .min_size(egui::vec2(80.0, 28.0)),
-                                )
-                                .clicked()
-                            {
-                                download = true;
-                                close = true;
-                            }
-                            if ui.add(btn("🧲 Copy magnet")).clicked() {
-                                ui.ctx().copy_text(t.magnet());
-                            }
-                            if ui.add(btn("Trang torrent")).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(t.page_url()));
-                            }
-                        }
-                        if let Some(Details::Ready(d, _)) = state
-                            && ui.add(btn("IMDb")).clicked()
-                        {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(d.imdb_url()));
-                        }
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            if ui.add(btn("Đóng")).clicked() {
-                                close = true;
+                                Some(Details::Missing) | None => {
+                                    ui.label(RichText::new(&view.name).font(theme::title_font(16.0)));
+                                    ui.label(
+                                        RichText::new("Không tìm thấy thông tin phim này trên IMDb.")
+                                            .color(p.text_secondary),
+                                    );
+                                }
                             }
                         });
                     });
-                });
+
+                    if compact && let Some(Details::Ready(d, _)) = state {
+                        ui.add_space(8.0);
+                        details_text(ui, &p, d, false);
+                    }
+
+                    if let Some(t) = &view.torrent {
+                        ui.add_space(14.0);
+                        ui.separator();
+                        ui.add_space(6.0);
+                        ui.label(RichText::new("TORRENT").font(theme::title_font(11.0)).color(p.text_secondary));
+                        ui.add(egui::Label::new(RichText::new(&t.name).size(12.5)).wrap());
+                        ui.horizontal_wrapped(|ui| {
+                            let small = |s: String| RichText::new(s).size(12.0).color(p.text_secondary);
+                            ui.label(small(human_size(t.size)));
+                            ui.label(
+                                RichText::new(format!("·  {} seed", t.seeders))
+                                    .size(12.0)
+                                    .color(seed_color(&p, t.seeders)),
+                            );
+                            ui.label(small(format!("·  {} leech", t.leechers)));
+                            if !t.username.is_empty() {
+                                ui.label(small(format!("·  {}", t.username)));
+                            }
+                            if t.added > 0 {
+                                ui.label(small(format!("·  {}", format_date(t.added))));
+                            }
+                        });
+                    }
+                };
+                if compact {
+                    // Chừa chỗ cho hàng nút phía dưới.
+                    let height = (screen.y - 240.0).max(120.0);
+                    egui::ScrollArea::vertical().max_height(height).show(ui, body);
+                } else {
+                    body(ui);
+                }
+
+                ui.add_space(14.0);
+                let height = ui.spacing().interact_size.y.max(28.0);
+                let btn = |text: &str| {
+                    egui::Button::new(RichText::new(text).font(theme::title_font(13.0))).min_size(egui::vec2(0.0, height))
+                };
+                let mut actions = |ui: &mut egui::Ui| {
+                    if let Some(t) = &view.torrent {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("⬇ Tải").color(Color32::WHITE).font(theme::title_font(13.0)),
+                                )
+                                .fill(p.accent)
+                                .min_size(egui::vec2(80.0, height)),
+                            )
+                            .clicked()
+                        {
+                            download = true;
+                        }
+                        if ui.add(btn("🧲 Copy magnet")).clicked() {
+                            self.platform.copy_text(ui.ctx(), t.magnet());
+                        }
+                        if ui.add(btn("Trang torrent")).clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(t.page_url()));
+                        }
+                    }
+                    if let Some(Details::Ready(d, _)) = state
+                        && ui.add(btn("IMDb")).clicked()
+                    {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(d.imdb_url()));
+                    }
+                };
+                if compact {
+                    ui.horizontal_wrapped(|ui| {
+                        actions(ui);
+                        if ui.add(btn("Đóng")).clicked() {
+                            close = true;
+                        }
+                    });
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            actions(ui);
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                if ui.add(btn("Đóng")).clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                    });
+                }
             });
-        if close || modal.should_close() {
+        if close || download || modal.should_close() {
             let view = self.detail_view.take();
             if download && let Some(t) = view.and_then(|v| v.torrent) {
                 self.start_download(ctx, &t);
@@ -266,8 +294,8 @@ impl MovieApp {
 
                 ui.add_space(16.0);
                 ui.vertical_centered(|ui| {
-                    let full = egui::vec2(ui.available_width(), 28.0);
-                    if self.platform.has_folders()
+                    let full = egui::vec2(ui.available_width(), ui.spacing().interact_size.y.max(28.0));
+                    if self.platform.can_open_dir()
                         && ui.add(
                             egui::Button::new(
                                 RichText::new("Mở thư mục tải").font(theme::title_font(13.0)),
@@ -298,4 +326,23 @@ impl MovieApp {
             self.show_about = false;
         }
     }
+}
+
+/// Mô tả, đạo diễn, diễn viên… `scroll`: mô tả dài thì cuộn riêng.
+fn details_text(ui: &mut egui::Ui, p: &Palette, d: &MovieDetails, scroll: bool) {
+    ui.add_space(2.0);
+    if d.description.is_empty() {
+        ui.label(RichText::new("Chưa có mô tả.").italics().color(p.text_secondary));
+    } else {
+        let text = egui::Label::new(RichText::new(&d.description).size(13.0)).wrap();
+        if scroll {
+            egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| ui.add(text));
+        } else {
+            ui.add(text);
+        }
+    }
+    ui.add_space(2.0);
+    info_row(ui, p, "Đạo diễn", &d.director.join(", "));
+    info_row(ui, p, "Diễn viên", &d.cast.join(", "));
+    info_row(ui, p, "Giải thưởng", &d.awards);
 }

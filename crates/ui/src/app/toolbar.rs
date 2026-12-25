@@ -3,7 +3,7 @@
 use eframe::egui::{self, RichText, Stroke};
 use movie_torrent_core::search::Category;
 
-use super::{MovieApp, Tab};
+use super::{MovieApp, Msg, Tab};
 use crate::theme::{self, Palette, WindowChrome};
 
 impl MovieApp {
@@ -37,36 +37,17 @@ impl MovieApp {
                                 ui.selectable_value(&mut self.category, c, c.label());
                             }
                         });
-                    let edit = ui.add(
-                        egui::TextEdit::singleline(&mut self.query)
-                            .hint_text("🔍  Tìm phim, ví dụ: Interstellar 2014")
-                            .desired_width(300.0)
-                            .margin(egui::Margin::symmetric(10, 5))
-                            .background_color(p.field),
-                    );
-                    if edit.has_focus() {
-                        ui.painter().rect_stroke(
-                            edit.rect.expand(1.5),
-                            8,
-                            Stroke::new(3.0, p.accent.gamma_multiply(0.45)),
-                            egui::StrokeKind::Outside,
-                        );
-                    }
-                    if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        self.start_search(&ctx, false);
-                    }
+                    self.search_field(ui, 300.0);
                     if busy {
                         ui.spinner();
                     }
                 }
                 Tab::Downloads => {
-                    if self.platform.has_folders() {
-                        if ui.button("📂 Mở thư mục").clicked() {
-                            self.platform.open_dir(&self.output_dir);
-                        }
-                        if ui.button("📁 Đổi thư mục…").clicked() {
-                            self.pick_output_dir(&ctx);
-                        }
+                    if self.platform.can_open_dir() && ui.button("📂 Mở thư mục").clicked() {
+                        self.platform.open_dir(&self.output_dir);
+                    }
+                    if self.platform.can_pick_dir() && ui.button("📁 Đổi thư mục…").clicked() {
+                        self.pick_output_dir(&ctx);
                     }
                 }
             });
@@ -77,5 +58,59 @@ impl MovieApp {
             [r.left_bottom() + egui::vec2(-20.0, 0.0), r.right_bottom() + egui::vec2(20.0, 0.0)],
             Stroke::new(1.0, p.separator),
         );
+    }
+
+    /// Ô tìm kiếm; bấm Enter (hoặc xong hộp thoại nhập chữ) thì tìm luôn.
+    pub(super) fn search_field(&mut self, ui: &mut egui::Ui, width: f32) {
+        const HINT: &str = "🔍  Tìm phim, ví dụ: Interstellar 2014";
+        let p = Palette::of(ui);
+        let ctx = ui.ctx().clone();
+        if self.platform.uses_text_dialog() {
+            let size = egui::vec2(width, ui.spacing().interact_size.y);
+            let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+            ui.painter().rect_filled(rect, 8, p.field);
+            let (text, color) = if self.query.is_empty() {
+                (HINT, p.text_tertiary)
+            } else {
+                (self.query.as_str(), p.text)
+            };
+            ui.painter().with_clip_rect(rect.shrink2(egui::vec2(12.0, 0.0))).text(
+                rect.left_center() + egui::vec2(12.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                text,
+                egui::FontId::proportional(14.0),
+                color,
+            );
+            if resp.clicked() {
+                let tx = self.tx.clone();
+                self.platform.ask_text(
+                    &self.query,
+                    Box::new(move |q| {
+                        let _ = tx.send(Msg::Query(q));
+                        ctx.request_repaint();
+                    }),
+                );
+            }
+            return;
+        }
+
+        let edit = ui.add(
+            egui::TextEdit::singleline(&mut self.query)
+                .hint_text(HINT)
+                .desired_width(width)
+                .margin(egui::Margin::symmetric(10, 5))
+                .background_color(p.field),
+        );
+        if edit.has_focus() {
+            ui.painter().rect_stroke(
+                edit.rect.expand(1.5),
+                8,
+                Stroke::new(3.0, p.accent.gamma_multiply(0.45)),
+                egui::StrokeKind::Outside,
+            );
+        }
+        if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            self.start_search(&ctx, false);
+        }
     }
 }
