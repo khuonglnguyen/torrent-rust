@@ -1,4 +1,5 @@
-//! Bản Android: `GameActivity` (Java, thư mục `android/`) nạp thư viện này và gọi `android_main`.
+//! Android version: `GameActivity` (Java, in `android/`) loads this library and calls
+//! `android_main`.
 #![cfg(target_os = "android")]
 
 mod java;
@@ -16,7 +17,7 @@ use winit::platform::android::activity::AndroidApp;
 
 use java::Activity;
 
-/// Engine đang chạy, để `onDestroy` bên Java dừng được.
+/// The running engine, so that `onDestroy` on the Java side can stop it.
 static ENGINE: Mutex<Option<(tokio::runtime::Handle, Downloader)>> = Mutex::new(None);
 
 #[unsafe(no_mangle)]
@@ -34,7 +35,7 @@ fn android_main(app: AndroidApp) {
 }
 
 fn run(app: AndroidApp, activity: Activity) -> anyhow::Result<()> {
-    // Phải xong trước mọi request HTTPS.
+    // Must be done before any HTTPS request.
     activity.init_tls().context("Không khởi tạo được TLS")?;
 
     let state_dir = app.internal_data_path().context("Không có thư mục dữ liệu của app")?;
@@ -62,13 +63,14 @@ fn run(app: AndroidApp, activity: Activity) -> anyhow::Result<()> {
     .map_err(|e| anyhow::anyhow!("Lỗi giao diện: {e}"))
 }
 
-/// Báo tiến độ cho foreground service. Chạy ở tokio chứ không ở vòng lặp giao diện, vì khi
-/// app bị ẩn thì giao diện không được vẽ.
+/// Reports progress to the foreground service. Runs on tokio rather than in the UI loop, because
+/// the UI is not drawn while the app is hidden.
 async fn report_progress(downloader: Downloader, activity: Activity) {
     let mut last = None;
     loop {
         let summary = summarize(&downloader.list());
-        // Khi rảnh thì không gọi lại Java; khi đang tải thì gọi đều để service luôn đúng trạng thái.
+        // Don't call Java when idle; while downloading, call regularly so the service state stays
+        // correct.
         if summary.is_some() || last != summary {
             let (text, percent) = summary.clone().unwrap_or_default();
             activity.set_downloading(summary.is_some(), &text, percent);
@@ -78,7 +80,7 @@ async fn report_progress(downloader: Downloader, activity: Activity) {
     }
 }
 
-/// Nội dung thông báo và phần trăm; `None` nếu không có gì đang tải.
+/// Notification text and percentage; `None` if nothing is downloading.
 fn summarize(downloads: &[DownloadInfo]) -> Option<(String, i32)> {
     let active: Vec<_> = downloads
         .iter()
@@ -93,7 +95,7 @@ fn summarize(downloads: &[DownloadInfo]) -> Option<(String, i32)> {
     Some((format!("{percent}% · {speed:.1} MiB/s · {what}"), percent))
 }
 
-/// Dừng engine trước khi tiến trình bị kết thúc.
+/// Stops the engine before the process is killed.
 fn shutdown() {
     if let Some((handle, downloader)) = ENGINE.lock().unwrap().take() {
         handle.block_on(downloader.shutdown(Duration::from_secs(2)));

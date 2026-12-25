@@ -1,4 +1,4 @@
-//! Định dạng dung lượng, ngày tháng để hiển thị.
+//! Formatting of sizes and dates for display.
 
 pub fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -17,7 +17,7 @@ pub fn human_size(bytes: u64) -> String {
 
 /// Unix timestamp -> "dd/mm/yyyy" (UTC).
 pub fn format_date(ts: u64) -> String {
-    // Thuật toán civil-from-days của Howard Hinnant.
+    // Howard Hinnant's civil-from-days algorithm.
     let z = (ts / 86_400) as i64 + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;

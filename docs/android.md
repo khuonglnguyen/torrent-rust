@@ -33,7 +33,7 @@ The app version comes from `Cargo.toml` in the root directory.
 - **Running in the background**: while a torrent is downloading, `DownloadService` keeps the app alive and shows progress. The service stops itself when downloads finish. Swiping the app away from the recent apps list quits it completely; downloads continue when it is reopened.
 - **Text input**: goes through an Android dialog, because winit ignores text from the `GameActivity` soft keyboard.
 - **Scrolling**: `crates/ui/src/scroll.rs` coasts along the `OverScroller` curve, about 60% further (adjust with `FRICTION_SCALE`), replacing egui's built-in momentum. New vertical scroll areas should use `scroll::show`.
-- **Font size**: follows Android's font size setting, and changes apply immediately. The sizes are in the "cỡ chữ" (font size) section of `crates/ui/src/theme.rs`; each role has one size for desktop and one (in sp) for Android. For new text, pick an existing role instead of hard-coding a number; dimensions that contain text must be computed from the line height.
+- **Font size**: follows Android's font size setting, and changes apply immediately. The sizes are in the "font sizes" section of `crates/ui/src/theme.rs`; each role has one size for desktop and one (in sp) for Android. For new text, pick an existing role instead of hard-coding a number; dimensions that contain text must be computed from the line height.
 - **Layout**: when the screen's short side is under 600 dp (multiplied by the font scale), `crates/ui/src/app/compact.rs` is used; tablets use the same layout as desktop.
 
 ## Common pitfalls

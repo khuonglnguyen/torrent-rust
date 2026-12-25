@@ -1,4 +1,4 @@
-//! Thanh bên: điều hướng, danh mục, tổng tốc độ.
+//! Sidebar: navigation, categories, total speed.
 
 use eframe::egui::{self, RichText};
 use movie_torrent_core::downloader::State;
@@ -10,7 +10,7 @@ use crate::theme::{self, Palette, WindowChrome};
 impl MovieApp {
     pub(super) fn ui_sidebar(&mut self, ui: &mut egui::Ui, chrome: WindowChrome) {
         let p = Palette::of(ui);
-        // Vùng kéo cửa sổ phía trên sidebar
+        // Window drag area above the sidebar
         let top = egui::Rect::from_min_size(ui.max_rect().min - egui::vec2(10.0, 16.0), egui::vec2(self.sidebar_width(), self.toolbar_height()));
         theme::drag_region(ui, top, chrome);
 
@@ -50,7 +50,7 @@ impl MovieApp {
             }
         }
 
-        // Tổng tốc độ ở chân sidebar
+        // Total speed at the bottom of the sidebar
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             let down: f64 = self.downloads.iter().map(|d| d.down_mbps).sum();
             let up: f64 = self.downloads.iter().map(|d| d.up_mbps).sum();

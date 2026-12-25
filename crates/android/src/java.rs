@@ -1,4 +1,5 @@
-//! Cầu nối với `MainActivity.java`. Đổi tên hay kiểu tham số ở đây thì phải đổi cả bên Java.
+//! Bridge to `MainActivity.java`. Renaming or changing parameter types here requires the same in
+//! Java.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -37,7 +38,7 @@ pub fn take_text_size_change() -> bool {
     TEXT_SIZE_CHANGED.swap(false, Ordering::Relaxed)
 }
 
-/// Gọi các hàm của `MainActivity`; dùng được từ mọi luồng.
+/// Calls methods of `MainActivity`; usable from any thread.
 #[derive(Clone)]
 pub struct Activity {
     vm: JavaVM,
@@ -46,7 +47,8 @@ pub struct Activity {
 
 impl Activity {
     pub fn new(app: AndroidApp) -> Self {
-        // SAFETY: con trỏ JavaVM do android-activity cung cấp, hợp lệ suốt đời tiến trình.
+        // SAFETY: the JavaVM pointer comes from android-activity and is valid for the process
+        // lifetime.
         let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
         Self { vm, app }
     }
@@ -57,7 +59,7 @@ impl Activity {
     ) -> jni::errors::Result<T> {
         self.vm.attach_current_thread(|env| {
             let raw = self.app.activity_as_ptr() as jni::sys::jobject;
-            // SAFETY: tham chiếu global còn hợp lệ chừng nào `self.app` còn sống.
+            // SAFETY: the global reference stays valid as long as `self.app` is alive.
             let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
             let res = f(env, &activity);
             if res.is_err() && env.exception_check() {
@@ -68,7 +70,7 @@ impl Activity {
         })
     }
 
-    /// Gọi hàm `void`; lỗi chỉ ghi log vì không có gì để làm thêm.
+    /// Calls a `void` method; errors are only logged because there is nothing else to do.
     fn call(&self, name: &JNIStr, sig: MethodSignature, args: impl FnOnce(&mut Env) -> jni::errors::Result<Vec<Arg>>) {
         let res = self.with(|env, activity| {
             let args = args(env)?;
@@ -97,7 +99,7 @@ impl Activity {
         })
     }
 
-    /// Đổi sp sang dp theo cỡ chữ người dùng chọn trong cài đặt Android.
+    /// Converts sp to dp according to the font size the user chose in Android settings.
     pub fn sp_to_dp(&self, sp: f32) -> jni::errors::Result<f32> {
         self.with(|env, activity| {
             env.call_method(activity, jni_str!("spToDp"), jni_sig!((jfloat) -> jfloat), &[JValue::Float(sp)])?.f()
@@ -153,7 +155,7 @@ impl Arg {
     }
 }
 
-// ---------------------------------------------------------------- Java gọi vào
+// ---------------------------------------------------------------- called by Java
 
 #[unsafe(no_mangle)]
 extern "system" fn Java_app_movietorrent_MainActivity_onBack(_env: EnvUnowned, _this: JObject) {

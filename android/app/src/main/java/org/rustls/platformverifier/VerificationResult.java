@@ -1,6 +1,6 @@
 package org.rustls.platformverifier;
 
-/** Rust đọc trực tiếp hai trường này; mã phải khớp `VerifierStatus` trong rustls-platform-verifier. */
+/** Rust reads these two fields directly; codes must match rustls-platform-verifier's `VerifierStatus`. */
 final class VerificationResult {
     static final int OK = 0;
     static final int UNAVAILABLE = 1;

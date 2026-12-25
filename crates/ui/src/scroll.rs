@@ -1,23 +1,24 @@
-//! Vùng cuộn dọc. Trên màn hình cảm ứng, sau khi nhả tay danh sách trôi theo đà như `OverScroller`
-//! của Android.
+//! Vertical scroll area. On touch screens, the list coasts after release like Android's
+//! `OverScroller`.
 //!
-//! Không dùng đà có sẵn của egui vì nó lấy vận tốc trung bình 100 ms nên vuốt nhanh trôi quá ngắn,
-//! và bằng 0 khi máy vẽ dưới khoảng 30 khung hình/giây. egui cũng bỏ mất đoạn vuốt nằm cùng khung hình
-//! với lúc nhả tay, nên cú vuốt rất nhanh có khi không cuộn gì.
+//! egui's built-in momentum isn't used because it averages velocity over 100 ms, so fast flings
+//! coast too briefly, and it is 0 when the device renders below about 30 frames per second. egui
+//! also drops the swipe movement in the same frame as the release, so a very fast swipe may not
+//! scroll at all.
 
 use eframe::egui::{self, scroll_area::DragScroll, scroll_area::ScrollSource, Event, ScrollArea, Sense};
 
-/// Vận tốc lúc nhả tay được đo trên quãng cuối này (giây).
+/// The release velocity is measured over this final stretch (seconds).
 const VELOCITY_WINDOW: f64 = 0.04;
-/// Ngón tay đứng yên lâu hơn mức này rồi mới nhả thì không trôi (giây).
+/// If the finger stays still longer than this before release, don't coast (seconds).
 const STOPPED_AFTER: f64 = 0.04;
-/// Giới hạn vận tốc của Android (`ViewConfiguration`), dp/giây.
+/// Android's velocity limits (`ViewConfiguration`), dp/second.
 const MIN_VELOCITY: f32 = 50.0;
 const MAX_VELOCITY: f32 = 8000.0;
-/// Ngón tay đi xa hơn mức này là vuốt, không phải bấm (bằng ngưỡng của egui).
+/// A finger moving further than this is swiping, not tapping (same as egui's threshold).
 const MIN_DRAG: f32 = 6.0;
 
-/// Đang trôi theo đà.
+/// Coasting with momentum.
 #[derive(Clone, Copy)]
 struct Fling {
     start_time: f64,
@@ -27,19 +28,19 @@ struct Fling {
 
 #[derive(Clone, Default)]
 struct Touch {
-    /// (thời điểm, vị trí y) của ngón tay trong lần chạm hiện tại.
+    /// (time, y position) of the finger during the current touch.
     samples: Vec<(f64, f32)>,
     fling: Option<Fling>,
-    /// Vị trí cuộn cần đặt ở khung hình sau, để bù đoạn vuốt egui bỏ mất.
+    /// Scroll position to set in the next frame, to make up for the swipe movement egui dropped.
     pending_offset: Option<f32>,
-    /// Lần chạm hiện tại bắt đầu trong vùng cuộn này.
+    /// The current touch started inside this scroll area.
     inside: bool,
-    /// Lần chạm hiện tại dùng để dừng danh sách đang trôi, không phải để bấm.
+    /// The current touch is for stopping a coasting list, not for tapping.
     caught: bool,
 }
 
-/// Như `area.show(ui, content)`. `salt` phải khác nhau giữa các vùng cuộn trong cùng một `ui`.
-/// `touch`: cuộn kiểu Android.
+/// Like `area.show(ui, content)`. `salt` must differ between scroll areas within the same `ui`.
+/// `touch`: Android-style scrolling.
 pub fn show<R>(
     area: ScrollArea,
     salt: &str,
@@ -78,7 +79,8 @@ pub fn show<R>(
         area = area.vertical_scroll_offset(f.start_offset + fling_position(f.velocity, (now - f.start_time) as f32));
     }
 
-    // Tắt đà của egui. Kéo luôn bật: mặc định egui chỉ nhận ra màn hình cảm ứng sau lần chạm đầu.
+    // Disable egui's momentum. Dragging is always on: by default egui only detects touch screens
+    // after the first touch.
     let kinetic = ui.spacing().scroll.kinetic;
     ui.spacing_mut().scroll.kinetic.decay_time = 0.0;
     let out = area
@@ -90,7 +92,8 @@ pub fn show<R>(
     ui.spacing_mut().scroll.kinetic = kinetic;
 
     if state.fling.is_some() || state.caught {
-        // Lớp phủ nhận cú chạm để dừng, nếu không sẽ bấm nhầm vào dòng bên dưới.
+        // An overlay takes the touch that stops the list, otherwise it would tap the row
+        // underneath.
         ui.interact(out.inner_rect, id.with("catch"), Sense::CLICK);
     }
     if !down && !pressed {
@@ -105,13 +108,14 @@ pub fn show<R>(
             .is_some_and(|pos| out.inner_rect.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id()));
     }
     let released = ui.input(|i| i.pointer.any_released());
-    // Đoạn vuốt mà egui chưa cộng vào vị trí cuộn. Ngón tay đi lên thì danh sách cuộn xuống.
+    // Swipe movement egui hasn't added to the scroll position yet. Finger moves up, list scrolls
+    // down.
     let missed = if !released {
         None
     } else if ui.ctx().drag_stopped_id() == Some(out.id.with("area")) {
         Some(previous_y.zip(y).map_or(0.0, |(from, to)| from - to))
     } else if state.inside && ui.ctx().drag_stopped_id().is_none() {
-        // Vuốt nhanh tới mức egui chưa kịp nhận ra là đang kéo.
+        // Swiped so fast that egui hasn't recognized it as a drag yet.
         let moved = state.samples.first().zip(state.samples.last()).map_or(0.0, |(from, to)| from.1 - to.1);
         Some(moved).filter(|m| m.abs() > MIN_DRAG)
     } else {
@@ -141,16 +145,17 @@ pub fn show<R>(
     out.inner
 }
 
-/// Vận tốc ngón tay (điểm/giây) lúc nhả, `dt` là độ dài một khung hình.
+/// Finger velocity (points/second) at release; `dt` is the length of one frame.
 fn release_velocity(samples: &[(f64, f32)], now: f64, dt: f64) -> f32 {
     let Some(&(last_time, last_y)) = samples.last() else {
         return 0.0;
     };
-    // Máy vẽ chậm thì các mẫu thưa hơn, phải nới ngưỡng theo.
+    // When the device renders slowly, samples are sparser, so the thresholds must be relaxed.
     if now - last_time > STOPPED_AFTER.max(2.5 * dt.min(0.1)) {
         return 0.0;
     }
-    // Mẫu gần nhất đã cách mẫu cuối đủ xa; vuốt quá ngắn thì lấy mẫu đầu tiên.
+    // The latest sample far enough from the last one; if the swipe is too short, take the first
+    // sample.
     let first = samples.iter().rev().find(|s| last_time - s.0 >= VELOCITY_WINDOW).or(samples.first());
     match first {
         Some(&(time, y)) if last_time > time => (last_y - y) / (last_time - time) as f32,
@@ -158,13 +163,15 @@ fn release_velocity(samples: &[(f64, f32)], now: f64, dt: f64) -> f32 {
     }
 }
 
-// ---------------------------------------------------------------- đường cong của Android
+// ---------------------------------------------------------------- Android's curve
 
-// Các hằng số và công thức lấy từ android.widget.OverScroller.
+// The constants and formulas come from android.widget.OverScroller.
 const INFLEXION: f32 = 0.35;
-/// Ma sát so với Android; nhỏ hơn thì trôi xa và lâu hơn. 0,53 cho quãng trôi dài hơn khoảng 60%.
+/// Friction relative to Android; lower means coasting further and longer. 0.53 coasts about 60%
+/// further.
 const FRICTION_SCALE: f32 = 0.53;
-/// `ViewConfiguration.getScrollFriction()` × hệ số vật lý ở 160 dpi, để tính thẳng bằng dp.
+/// `ViewConfiguration.getScrollFriction()` × the physical coefficient at 160 dpi, to compute
+/// directly in dp.
 const FRICTION: f32 = FRICTION_SCALE * 0.015 * 9.80665 * 39.37 * 160.0 * 0.84;
 
 fn deceleration_rate() -> f32 {
@@ -175,21 +182,22 @@ fn deceleration(velocity: f32) -> f32 {
     (INFLEXION * velocity.abs() / FRICTION).ln()
 }
 
-/// Tổng quãng trôi (dp), luôn dương.
+/// Total coasting distance (dp), always positive.
 fn fling_distance(velocity: f32) -> f32 {
     let rate = deceleration_rate();
     FRICTION * (rate / (rate - 1.0) * deceleration(velocity)).exp()
 }
 
-/// Thời gian trôi (giây).
+/// Coasting duration (seconds).
 fn fling_duration(velocity: f32) -> f32 {
     (deceleration(velocity) / (deceleration_rate() - 1.0)).exp()
 }
 
-/// Quãng đã trôi sau `t` giây, cùng dấu với `velocity`.
+/// Distance coasted after `t` seconds, with the same sign as `velocity`.
 fn fling_position(velocity: f32, t: f32) -> f32 {
     let progress = (t / fling_duration(velocity)).clamp(0.0, 1.0);
-    // Đường cong cho dưới dạng tham số x: tìm x ứng với thời điểm này rồi tính vị trí.
+    // The curve is given in terms of a parameter x: find the x for this time, then compute the
+    // position.
     let curve = |x: f32, a: f32, b: f32| 3.0 * x * (1.0 - x) * ((1.0 - x) * a + x * b) + x * x * x;
     let (mut low, mut high) = (0.0_f32, 1.0_f32);
     for _ in 0..20 {
@@ -209,7 +217,7 @@ mod tests {
     use super::*;
     use egui::{pos2, vec2, PointerButton, Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase};
 
-    /// Một danh sách dài chạy không cần cửa sổ, điều khiển bằng ngón tay giả.
+    /// A long list running without a window, controlled by a fake finger.
     struct Phone {
         ctx: egui::Context,
         time: f64,
@@ -273,7 +281,8 @@ mod tests {
             self.frame(events);
         }
 
-        /// Vuốt lên `length` trong `seconds` giây, giữ yên `hold` giây rồi nhả.
+        /// Swipes up by `length` in `seconds` seconds, holds still for `hold` seconds, then
+        /// releases.
         fn swipe(&mut self, length: f32, seconds: f32, hold: f32) {
             self.touch(700.0, TouchPhase::Start);
             let steps = (seconds / self.dt).round().max(1.0);
@@ -287,14 +296,14 @@ mod tests {
 
     #[test]
     fn follows_android_fling_curve_but_longer() {
-        // 267 và 3178 là quãng trôi của Android.
+        // 267 and 3178 are Android's coasting distances.
         assert!((fling_distance(1200.0) / 267.0 - 1.6).abs() < 0.02);
         assert!((fling_distance(5000.0) / 3178.0 - 1.6).abs() < 0.02);
         let v = 3000.0;
         assert!(fling_position(v, 0.0).abs() < 1.0);
         assert!((fling_position(v, 60.0) - fling_distance(v)).abs() < 0.1);
         assert_eq!(fling_position(-v, 60.0), -fling_position(v, 60.0));
-        // Lúc bắt đầu trôi phải nối tiếp tốc độ ngón tay, không giật.
+        // Coasting must start by continuing at the finger's speed, without a jerk.
         let initial = fling_position(v, 0.01) / 0.01;
         assert!((initial / v - 1.0).abs() < 0.15, "{initial}");
     }
@@ -302,7 +311,7 @@ mod tests {
     #[test]
     fn fast_swipe_travels_the_same_at_any_frame_rate() {
         for fps in [120.0, 60.0, 30.0, 20.0] {
-            // Cú vuốt đầu tiên từ lúc mở app cũng phải có tác dụng.
+            // The very first swipe after opening the app must work too.
             let mut phone = Phone::new(fps);
             phone.swipe(400.0, 0.1, 0.0);
             let released_at = phone.top;
@@ -315,7 +324,7 @@ mod tests {
 
     #[test]
     fn swipe_shorter_than_two_frames_still_scrolls() {
-        // Máy bị khựng: đoạn vuốt và lúc nhả tay tới cùng một khung hình.
+        // The device stutters: the swipe movement and the release arrive in the same frame.
         let mut phone = Phone::new(10.0);
         phone.touch(700.0, TouchPhase::Start);
         let pos = pos2(200.0, 500.0);
@@ -352,7 +361,7 @@ mod tests {
         assert!((phone.top - stopped_at).abs() < 1.0);
         assert_eq!(phone.clicks, 0);
 
-        // Danh sách đã đứng yên thì chạm là bấm.
+        // Once the list has stopped, a touch is a tap.
         phone.touch(300.0, TouchPhase::Start);
         phone.touch(300.0, TouchPhase::End);
         phone.wait(0.1);

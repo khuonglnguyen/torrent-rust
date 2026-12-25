@@ -17,8 +17,8 @@ import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
 /**
- * Giữ tiến trình (và CPU) sống khi đang tải mà app bị ẩn. Việc tải do engine Rust làm; service
- * này chỉ hiện thông báo. Mọi hàm đều chạy trên luồng chính.
+ * Keeps the process (and CPU) alive while downloading with the app hidden. The Rust engine does
+ * the downloading; this service only shows the notification. All methods run on the main thread.
  */
 public class DownloadService extends Service {
     private static final String TAG = "MovieTorrent";
@@ -32,7 +32,7 @@ public class DownloadService extends Service {
 
     private PowerManager.WakeLock wakeLock;
 
-    /** Rust gọi lại mỗi 2 giây khi đang tải và một lần khi hết việc. */
+    /** Called by Rust every 2 seconds while downloading, and once when there is no work left. */
     static void update(Context context, boolean active, String newText, int newPercent) {
         wanted = active;
         text = newText;
@@ -47,7 +47,8 @@ public class DownloadService extends Service {
             try {
                 ContextCompat.startForegroundService(context, new Intent(context, DownloadService.class));
             } catch (IllegalStateException e) {
-                // Android 12+ không cho khởi động khi app đang ở nền; sẽ thử lại ở lần gọi sau.
+                // Android 12+ disallows starting while the app is in the background; the next call
+                // retries.
                 Log.w(TAG, "Chưa khởi động được service", e);
             }
         }
@@ -69,7 +70,7 @@ public class DownloadService extends Service {
                 this, NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         instance = this;
         if (!wanted) {
-            // Tải xong trước khi service kịp chạy.
+            // The download finished before the service got to run.
             stopSelf();
         }
         return START_NOT_STICKY;

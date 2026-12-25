@@ -1,4 +1,4 @@
-//! Các hộp thoại: xác nhận xoá, chi tiết phim, giới thiệu.
+//! Dialogs: delete confirmation, movie details, about.
 
 use eframe::egui::{self, Color32, RichText};
 use movie_torrent_core::format::{format_date, human_size};
@@ -63,7 +63,7 @@ impl MovieApp {
 
     pub(super) fn ui_details(&mut self, ctx: &egui::Context) {
         let Some(view) = &self.detail_view else { return };
-        // Lề hộp thoại (22 mỗi bên) và khoảng hở tới mép màn hình.
+        // Dialog margins (22 on each side) and the gap to the screen edge.
         let screen = ctx.content_rect().size();
         let width = (screen.x - 68.0).min(640.0);
         let compact = width < 520.0 || screen.y < 480.0;
@@ -79,11 +79,11 @@ impl MovieApp {
                 ui.set_width(width);
                 let buttons_id = egui::Id::unique("details_buttons_height");
                 let body = |ui: &mut egui::Ui| {
-                    // Phần này chỉ có chữ, không cần dòng cao như nút bấm.
+                    // This part is text only, so rows needn't be as tall as buttons.
                     ui.spacing_mut().interact_size.y = 18.0;
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = 18.0;
-                        // Poster lớn; chưa có thì dùng tạm ảnh nhỏ đã tải
+                        // Large poster; until it's available, use the small image already loaded
                         let (rect, _) = ui.allocate_exact_size(poster_size, egui::Sense::hover());
                         match state {
                             Some(Details::Ready(_, Some(tex))) => {
@@ -192,7 +192,8 @@ impl MovieApp {
                     }
                 };
                 if compact {
-                    // Chừa chỗ cho các hàng nút phía dưới, theo chiều cao ở khung hình trước.
+                    // Leave room for the button rows below, based on their height in the previous
+                    // frame.
                     let buttons = ui.data(|d| d.get_temp(buttons_id)).unwrap_or(86.0);
                     let height = (screen.y - 154.0 - buttons).max(120.0);
                     scroll::show(egui::ScrollArea::vertical().max_height(height), "details", touch, ui, body);
@@ -339,7 +340,8 @@ impl MovieApp {
     }
 }
 
-/// Mô tả, đạo diễn, diễn viên… `scroll`: mô tả dài thì cuộn riêng, giá trị là có phải màn hình cảm ứng không.
+/// Description, director, cast… `scroll`: long descriptions scroll separately; the value is whether
+/// it's a touch screen.
 fn details_text(ui: &mut egui::Ui, p: &Palette, d: &MovieDetails, scroll: Option<bool>) {
     ui.add_space(2.0);
     if d.description.is_empty() {

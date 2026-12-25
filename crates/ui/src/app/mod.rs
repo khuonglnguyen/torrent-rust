@@ -1,4 +1,4 @@
-//! Ứng dụng egui: trạng thái, tác vụ nền và khung cửa sổ. Từng màn hình nằm ở module con.
+//! The egui app: state, background tasks and window frame. Each screen lives in a submodule.
 
 mod compact;
 mod dialogs;
@@ -25,15 +25,15 @@ use crate::theme::{self, Palette, SIDEBAR_WIDTH, TOOLBAR_HEIGHT, WindowChrome};
 enum Msg {
     Results(Result<Vec<TorrentResult>, String>),
     Status(String),
-    /// Người dùng vừa chọn thư mục lưu mới.
+    /// The user just picked a new save directory.
     OutputDir(PathBuf),
-    /// Người dùng vừa nhập từ khoá qua hộp thoại của hệ điều hành.
+    /// The user just entered a keyword through the operating system's dialog.
     Query(String),
     Poster(String, Option<egui::ColorImage>),
     Details(String, Result<Option<(MovieDetails, Option<egui::ColorImage>)>, String>),
 }
 
-/// Thông tin chi tiết theo khoá poster.
+/// Details by poster key.
 enum Details {
     Loading,
     Ready(Box<MovieDetails>, Option<egui::TextureHandle>),
@@ -41,25 +41,25 @@ enum Details {
     Failed(String),
 }
 
-/// Hộp thoại chi tiết đang mở.
+/// The details dialog currently open.
 struct DetailView {
     key: Option<String>,
     name: String,
     torrent: Option<TorrentResult>,
 }
 
-/// Poster đã tải (hoặc đang tải / không có) theo khoá `poster_key`.
+/// Posters loaded (or loading / unavailable) by `poster_key` key.
 enum Poster {
     Loading,
     Ready(egui::TextureHandle),
     Missing,
 }
 
-/// Số request poster chạy song song.
+/// Number of poster requests running in parallel.
 const POSTER_CONCURRENCY: usize = 6;
 
-/// Cạnh ngắn của màn hình (điểm) nhỏ hơn mức này thì dùng bố cục điện thoại.
-/// Chữ càng to thì càng cần nhiều chỗ, nên mức này nhân với hệ số cỡ chữ.
+/// If the screen's short side (in points) is below this, use the phone layout.
+/// Larger text needs more room, so this is multiplied by the font scale.
 const COMPACT_BELOW: f32 = 600.0;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -77,13 +77,13 @@ enum SortBy {
 }
 
 pub struct MovieApp {
-    /// `Option` để có thể lấy ra và tắt runtime khi thoát app (xem `on_exit`).
+    /// An `Option` so the runtime can be taken out and shut down on exit (see `on_exit`).
     rt: Option<tokio::runtime::Runtime>,
     handle: tokio::runtime::Handle,
     searcher: Arc<Searcher>,
     downloader: Downloader,
     platform: Box<dyn Platform>,
-    /// Hệ số cỡ chữ của hệ thống (≥ 1), để nới các kích thước cố định theo chữ.
+    /// The system font scale (≥ 1), for growing fixed dimensions along with the text.
     text_scale: f32,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
@@ -155,7 +155,7 @@ impl MovieApp {
         })
     }
 
-    // ---------- tác vụ nền ----------
+    // ---------- background tasks ----------
 
     fn start_search(&mut self, ctx: &egui::Context, top100: bool) {
         if !top100 && self.query.trim().is_empty() {
@@ -196,7 +196,7 @@ impl MovieApp {
         });
     }
 
-    /// Bắt đầu tải poster cho các khoá chưa có trong cache.
+    /// Starts loading posters for keys not yet in the cache.
     fn request_posters(&mut self, ctx: &egui::Context, keys: Vec<String>) {
         for key in keys {
             if self.posters.contains_key(&key) {
@@ -220,7 +220,7 @@ impl MovieApp {
         }
     }
 
-    /// Mở hộp thoại chi tiết, tải thông tin nếu chưa có (hoặc lần trước bị lỗi).
+    /// Opens the details dialog, loading the info if missing (or if it failed last time).
     fn open_details(&mut self, ctx: &egui::Context, name: String, torrent: Option<TorrentResult>) {
         let key = match &torrent {
             Some(t) => t.poster_key(),
@@ -254,7 +254,7 @@ impl MovieApp {
         });
     }
 
-    /// Chạy một thao tác trên engine ở nền; lỗi hiện ở thanh trạng thái.
+    /// Runs an engine operation in the background; errors appear in the status bar.
     fn run_action<F, Fut>(&self, ctx: &egui::Context, action: F)
     where
         F: FnOnce(Downloader) -> Fut,
@@ -270,7 +270,7 @@ impl MovieApp {
         });
     }
 
-    /// Mở bộ chọn thư mục của hệ điều hành; kết quả về qua `Msg::OutputDir`.
+    /// Opens the operating system's folder picker; the result arrives through `Msg::OutputDir`.
     fn pick_output_dir(&self, ctx: &egui::Context) {
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         self.platform.pick_dir(
@@ -282,7 +282,7 @@ impl MovieApp {
         );
     }
 
-    /// Nút Back của hệ thống: đóng hộp thoại, rồi về tab Tìm kiếm, rồi rời app.
+    /// System Back button: close the dialog, then go to the Search tab, then leave the app.
     fn go_back(&mut self) {
         if self.confirm_remove.take().is_some() || self.detail_view.take().is_some() {
             return;
@@ -366,7 +366,7 @@ impl MovieApp {
         TOOLBAR_HEIGHT * self.text_scale
     }
 
-    /// Bố cục desktop và máy tính bảng: sidebar, thanh công cụ, bảng kết quả.
+    /// Desktop and tablet layout: sidebar, toolbar, results table.
     fn ui_wide(&mut self, ui: &mut egui::Ui, chrome: WindowChrome) {
         theme::paint_window(ui, chrome, self.sidebar_width());
         let p = Palette::of(ui);
@@ -424,10 +424,10 @@ impl eframe::App for MovieApp {
     }
 
     fn on_exit(&mut self) {
-        // Dừng session torrent (lưu fastresume, đóng kết nối) nhưng không chờ quá lâu.
+        // Stop the torrent session (save fastresume, close connections) but don't wait too long.
         self.handle.block_on(self.downloader.shutdown(Duration::from_secs(3)));
-        // Drop Runtime mặc định chờ mọi task blocking kết thúc -> treo cửa sổ.
-        // Tắt ở chế độ nền để thoát ngay.
+        // By default, dropping the Runtime waits for all blocking tasks to finish -> hangs the
+        // window. Shut it down in the background to exit immediately.
         if let Some(rt) = self.rt.take() {
             rt.shutdown_background();
         }
@@ -452,7 +452,7 @@ impl eframe::App for MovieApp {
             self.downloads = self.downloader.list();
             self.last_refresh = Instant::now();
         }
-        // Cập nhật tiến độ đều đặn khi đang có torrent hoạt động.
+        // Refresh progress regularly while there are active torrents.
         if self
             .downloads
             .iter()
@@ -488,7 +488,7 @@ impl eframe::App for MovieApp {
     }
 }
 
-/// Giải mã JPEG/PNG thành ảnh cho egui.
+/// Decodes JPEG/PNG into an image for egui.
 fn decode_image(bytes: &[u8]) -> Option<egui::ColorImage> {
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
     let size = [img.width() as usize, img.height() as usize];

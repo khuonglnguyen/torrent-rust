@@ -1,4 +1,4 @@
-//! Theme và các widget nhỏ mô phỏng giao diện macOS (Big Sur trở lên).
+//! Theme and small widgets mimicking the macOS interface (Big Sur and later).
 
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use eframe::egui::{
 
 use crate::platform::UiFonts;
 
-/// Bảng màu theo chế độ sáng / tối của macOS.
+/// Color palette for macOS light / dark mode.
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub sidebar: Color32,
@@ -80,14 +80,14 @@ impl Palette {
     }
 }
 
-/// Khung cửa sổ mà app phải tự vẽ.
+/// The window frame the app has to draw itself.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WindowChrome {
-    /// Cửa sổ nổi: bo góc, kéo mép để đổi kích thước.
+    /// Floating window: rounded corners, drag edges to resize.
     Floating,
-    /// Cửa sổ phóng to.
+    /// Maximized window.
     Maximized,
-    /// Toàn màn hình, không có khái niệm cửa sổ (Android).
+    /// Full screen, no concept of windows (Android).
     None,
 }
 
@@ -95,20 +95,21 @@ pub const WINDOW_RADIUS: u8 = 12;
 pub const SIDEBAR_WIDTH: f32 = 220.0;
 pub const TOOLBAR_HEIGHT: f32 = 52.0;
 
-/// Họ font đậm (SemiBold) dùng cho tiêu đề.
+/// Bold font family (SemiBold) used for headings.
 pub fn bold() -> FontFamily {
     FontFamily::Name("bold".into())
 }
 
-// ---------------------------------------------------------------- cỡ chữ
+// ---------------------------------------------------------------- font sizes
 
-/// Vai trò của một đoạn chữ. Mọi chữ trong giao diện lấy cỡ từ đây, không ghi số trực tiếp;
-/// chỉ biểu tượng mới có cỡ cố định.
+/// The role of a piece of text. All text in the UI takes its size from here, never a literal
+/// number; only icons have fixed sizes.
 #[derive(Clone, Copy)]
 pub struct Text {
     name: &'static str,
     desktop: f32,
-    /// Cỡ gốc trên Android (sp), theo thang chữ Material 3, trước khi áp cỡ chữ hệ thống.
+    /// Base size on Android (sp), from the Material 3 type scale, before the system font size is
+    /// applied.
     touch: f32,
 }
 
@@ -129,55 +130,55 @@ impl Text {
         FontId::new(self.font(ui).size, bold())
     }
 
-    /// Chiều cao một dòng.
+    /// Height of one line.
     pub fn height(self, ui: &Ui) -> f32 {
         ui.text_style_height(&self.style())
     }
 
-    /// Chiều rộng của `text` khi nằm trên một dòng (nét đậm, tức là rộng nhất).
+    /// Width of `text` when on a single line (bold, i.e. the widest).
     pub fn width(self, ui: &Ui, text: &str) -> f32 {
         ui.painter().layout_no_wrap(text.to_owned(), self.bold(ui), Color32::PLACEHOLDER).size().x
     }
 }
 
-/// Tiêu đề nhóm, số đếm.
+/// Group headings, counts.
 pub const OVERLINE: Text = Text::new("overline", 11.0, 12.0);
-/// Thanh trạng thái, tiêu đề cột.
+/// Status bar, column headings.
 pub const CAPTION: Text = Text::new("caption", 11.5, 12.0);
-/// Thông số phụ.
+/// Secondary figures.
 pub const DETAIL: Text = Text::new("detail", 12.0, 12.0);
-/// Nút dạng viên thuốc.
+/// Pill-shaped buttons.
 pub const PILL: Text = Text::new("pill", 12.0, 14.0);
-/// Dòng phụ dưới tên phim.
+/// Secondary line under the movie title.
 pub const META: Text = Text::new("meta", 12.5, 14.0);
-/// Nút bấm, mô tả phim.
+/// Buttons, movie description.
 pub const LABEL: Text = Text::new("label", 13.0, 14.0);
 pub const BODY: Text = Text::new("body", 13.5, 14.0);
-/// Tên phim trong danh sách điện thoại, ô tìm kiếm.
+/// Movie title in the phone list, search field.
 pub const LIST_TITLE: Text = Text::new("list_title", 14.0, 16.0);
-/// Tiêu đề hộp thoại xác nhận.
+/// Confirmation dialog title.
 pub const PROMPT: Text = Text::new("prompt", 15.0, 18.0);
-/// Tên phim khi chưa có thông tin chi tiết.
+/// Movie title when details aren't available yet.
 pub const SUBTITLE: Text = Text::new("subtitle", 16.0, 16.0);
-/// Tiêu đề màn hình trống, tên app.
+/// Empty screen title, app name.
 pub const HEADLINE: Text = Text::new("headline", 17.0, 18.0);
-/// Tiêu đề trên thanh công cụ.
+/// Toolbar title.
 pub const TOOLBAR_TITLE: Text = Text::new("toolbar_title", 16.0, 22.0);
-/// Tên phim trong hộp thoại chi tiết.
+/// Movie title in the details dialog.
 pub const TITLE: Text = Text::new("title", 20.0, 22.0);
 
 const ROLES: [Text; 13] = [
     OVERLINE, CAPTION, DETAIL, PILL, META, LABEL, BODY, LIST_TITLE, PROMPT, SUBTITLE, HEADLINE, TOOLBAR_TITLE, TITLE,
 ];
 
-/// Đặt lại mọi cỡ chữ. `scale` đổi cỡ gốc sang cỡ theo cài đặt của hệ thống. Trả về hệ số để
-/// nới các kích thước cố định; chữ nhỏ hơn bình thường thì không co lại.
+/// Resets all font sizes. `scale` converts a base size to the size for the system setting. Returns
+/// the factor for growing fixed dimensions; text smaller than normal doesn't shrink them.
 pub fn apply_text_sizes(ctx: &egui::Context, touch: bool, scale: impl Fn(f32) -> f32) -> f32 {
     let base = |role: Text| if touch { role.touch } else { role.desktop };
     let size = |role: Text| scale(base(role));
     let mut styles: std::collections::BTreeMap<_, _> =
         ROLES.iter().map(|role| (role.style(), FontId::proportional(size(*role)))).collect();
-    // Các kiểu chữ có sẵn mà widget của egui dùng.
+    // The built-in text styles used by egui's widgets.
     styles.extend([
         (TextStyle::Small, FontId::proportional(size(OVERLINE))),
         (TextStyle::Body, FontId::proportional(size(BODY))),
@@ -191,7 +192,8 @@ pub fn apply_text_sizes(ctx: &egui::Context, touch: bool, scale: impl Fn(f32) ->
 
 // ---------------------------------------------------------------- setup
 
-/// `touch`: nút và mục chọn to hơn cho ngón tay. Cỡ chữ đặt riêng bằng [`apply_text_sizes`].
+/// `touch`: larger buttons and selectable items for fingers. Font sizes are set separately with
+/// [`apply_text_sizes`].
 pub fn setup(ctx: &egui::Context, ui_fonts: UiFonts, touch: bool) {
     setup_fonts(ctx, ui_fonts);
     ctx.set_visuals_of(egui::Theme::Light, visuals(Palette::LIGHT, false));
@@ -292,7 +294,7 @@ fn setup_fonts(ctx: &egui::Context, ui_fonts: UiFonts) {
             .insert("ui-bold".into(), Arc::new(font));
         bold_family.push("ui-bold".to_owned());
     }
-    // Fallback: font thường + các font mặc định (emoji, ký hiệu).
+    // Fallback: the regular font + the default fonts (emoji, symbols).
     bold_family.extend(
         fonts
             .families
@@ -304,9 +306,9 @@ fn setup_fonts(ctx: &egui::Context, ui_fonts: UiFonts) {
     ctx.set_fonts(fonts);
 }
 
-// ---------------------------------------------------------------- cửa sổ
+// ---------------------------------------------------------------- window
 
-/// Vẽ nền cửa sổ bo góc (cửa sổ không viền, trong suốt).
+/// Draws the window background with rounded corners (borderless, transparent window).
 pub fn paint_window(ui: &Ui, chrome: WindowChrome, sidebar_width: f32) -> Rect {
     let p = Palette::of(ui);
     let rect = ui.ctx().content_rect();
@@ -338,7 +340,7 @@ pub fn paint_window(ui: &Ui, chrome: WindowChrome, sidebar_width: f32) -> Rect {
     rect
 }
 
-/// Ba nút đèn giao thông: đóng / thu nhỏ / phóng to.
+/// The three traffic-light buttons: close / minimize / maximize.
 pub fn traffic_lights(ui: &mut Ui, chrome: WindowChrome) {
     let d = 12.0;
     let gap = 8.0;
@@ -394,7 +396,7 @@ pub fn traffic_lights(ui: &mut Ui, chrome: WindowChrome) {
     }
 }
 
-/// Vùng trống trên thanh công cụ: kéo để di chuyển, nhấp đúp để phóng to.
+/// Empty toolbar area: drag to move, double-click to maximize.
 pub fn drag_region(ui: &mut Ui, rect: Rect, chrome: WindowChrome) {
     if chrome == WindowChrome::None {
         return;
@@ -407,7 +409,7 @@ pub fn drag_region(ui: &mut Ui, rect: Rect, chrome: WindowChrome) {
     }
 }
 
-/// Cho phép kéo mép cửa sổ để đổi kích thước (vì đã tắt viền hệ thống).
+/// Allows dragging the window edges to resize (since the system frame is disabled).
 pub fn resize_edges(ctx: &egui::Context, chrome: WindowChrome) {
     use egui::{CursorIcon as C, ResizeDirection as D};
     if chrome != WindowChrome::Floating {
@@ -456,7 +458,7 @@ pub fn resize_edges(ctx: &egui::Context, chrome: WindowChrome) {
 
 // ---------------------------------------------------------------- widget
 
-/// Mục trong sidebar kiểu Finder.
+/// Finder-style sidebar item.
 pub fn sidebar_item(ui: &mut Ui, selected: bool, icon: &str, label: &str, badge: Option<usize>) -> Response {
     let p = Palette::of(ui);
     let width = ui.available_width();
@@ -509,7 +511,7 @@ pub fn section_header(ui: &mut Ui, text: &str) {
     ui.add_space(2.0);
 }
 
-/// Segmented control kiểu macOS.
+/// macOS-style segmented control.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str)]) -> bool {
     let p = Palette::of(ui);
     let dark = ui.visuals().dark_mode;
@@ -537,7 +539,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
         } else if r.hovered() {
             ui.painter().rect_filled(seg, 5, p.control_hover);
         }
-        // vạch ngăn giữa các ô không được chọn
+        // separators between unselected segments
         if i > 0 && !selected && options[i - 1].0 != *value {
             ui.painter().line_segment(
                 [Pos2::new(x, seg.top() + 5.0), Pos2::new(x, seg.bottom() - 5.0)],
@@ -560,7 +562,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
     changed
 }
 
-/// Nút phụ nhỏ dạng "pill".
+/// Small secondary "pill" button.
 pub fn pill_button(ui: &mut Ui, text: &str, color: Color32) -> Response {
     let dark = ui.visuals().dark_mode;
     let bg = color.gamma_multiply(if dark { 0.25 } else { 0.12 });
@@ -572,7 +574,7 @@ pub fn pill_button(ui: &mut Ui, text: &str, color: Color32) -> Response {
     )
 }
 
-/// Nút biểu tượng tròn, không viền (giống nút trong toolbar macOS).
+/// Round, borderless icon button (like macOS toolbar buttons).
 pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str) -> Response {
     let p = Palette::of(ui);
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(ui.spacing().interact_size.y), Sense::click());
@@ -589,7 +591,7 @@ pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str) -> Response {
     resp.on_hover_text(tooltip)
 }
 
-/// Thanh tiến độ mảnh, bo tròn.
+/// Thin, rounded progress bar.
 pub fn progress(ui: &mut Ui, fraction: f32, color: Color32) {
     let p = Palette::of(ui);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), Sense::hover());
@@ -602,7 +604,7 @@ pub fn progress(ui: &mut Ui, fraction: f32, color: Color32) {
     }
 }
 
-/// Khung "card" có bóng đổ nhẹ.
+/// "Card" frame with a light shadow.
 pub fn card(ui: &Ui) -> egui::Frame {
     let p = Palette::of(ui);
     let dark = ui.visuals().dark_mode;
@@ -619,7 +621,7 @@ pub fn card(ui: &Ui) -> egui::Frame {
         })
 }
 
-/// Chấm tròn màu trạng thái.
+/// Colored status dot.
 pub fn status_dot(ui: &mut Ui, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
     ui.painter().circle_filled(rect.center(), 4.0, color);

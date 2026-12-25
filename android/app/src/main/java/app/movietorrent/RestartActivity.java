@@ -7,8 +7,8 @@ import android.os.Bundle;
 import android.os.Process;
 
 /**
- * Mở lại app trong tiến trình mới. Chạy ở tiến trình riêng (xem manifest) để sống sót khi tiến
- * trình chính bị kết thúc.
+ * Reopens the app in a new process. Runs in its own process (see the manifest) so it survives
+ * the main process being killed.
  */
 public class RestartActivity extends Activity {
     private static final String EXTRA_PID = "pid";
@@ -22,7 +22,8 @@ public class RestartActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Chắc chắn tiến trình cũ đã hết, nếu không MainActivity lại được mở trong đó.
+        // Make sure the old process is gone, otherwise MainActivity would be opened inside it
+        // again.
         Process.killProcess(getIntent().getIntExtra(EXTRA_PID, -1));
         startActivity(Intent.makeRestartActivityTask(new Intent(this, MainActivity.class).getComponent()));
         finish();

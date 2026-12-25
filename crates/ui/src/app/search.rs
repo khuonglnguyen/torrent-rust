@@ -1,4 +1,4 @@
-//! Màn hình kết quả tìm kiếm.
+//! Search results screen.
 
 use eframe::egui::{self, RichText, Stroke};
 use movie_torrent_core::format::human_size;
@@ -38,7 +38,8 @@ impl MovieApp {
                     .filter(|t| t.seeders >= self.min_seeders)
                     .count();
                 let text = format!("{shown} / {} kết quả", self.results.len());
-                // Máy tính bảng để chữ to có thể không còn chỗ; thanh trạng thái cũng báo số này.
+                // Tablets with large text may run out of room; the status bar shows this number
+                // too.
                 let fits = !touch || ui.available_width() > theme::BODY.width(ui, &text);
                 if !self.results.is_empty() && fits {
                     ui.label(RichText::new(text).color(p.text_secondary));
@@ -66,7 +67,7 @@ impl MovieApp {
             return;
         }
 
-        // Bảng kết quả
+        // Results table
         let col_size = 90.0 * self.text_scale;
         let col_seed = 64.0 * self.text_scale;
         let col_leech = 64.0 * self.text_scale;
@@ -117,7 +118,8 @@ impl MovieApp {
             ui.spacing_mut().item_spacing.y = 0.0;
             for (i, t) in self.results.iter().filter(|t| t.seeders >= min_seeders).enumerate() {
                 let width = ui.available_width();
-                // Cả dòng bấm được; các nút bên trong vẽ sau nên vẫn nhận click riêng.
+                // The whole row is clickable; the buttons inside are drawn later so they still get
+                // their own clicks.
                 let (row, row_resp) = ui.allocate_exact_size(egui::vec2(width, row_h), egui::Sense::click());
                 if !ui.is_rect_visible(row) {
                     continue;
@@ -214,10 +216,10 @@ impl MovieApp {
         }
     }
 
-    /// Bộ lọc số seeders tối thiểu.
+    /// Minimum seeders filter.
     pub(super) fn seed_filter(&mut self, ui: &mut egui::Ui) {
         if self.platform.uses_text_dialog() {
-            // Không gõ số trực tiếp được nên cho chọn từ danh sách.
+            // Numbers can't be typed directly, so offer a list to choose from.
             egui::ComboBox::from_id_salt("min_seeders")
                 .selected_text(format!("Seed ≥ {}", self.min_seeders))
                 .show_ui(ui, |ui| {

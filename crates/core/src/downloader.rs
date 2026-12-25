@@ -1,4 +1,4 @@
-//! Engine tải torrent, dùng librqbit (BitTorrent viết bằng Rust).
+//! Torrent download engine, using librqbit (BitTorrent written in Rust).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use librqbit::{
     SessionPersistenceConfig, TorrentStatsState,
 };
 
-/// Trạng thái một torrent để hiển thị lên giao diện.
+/// State of a torrent, for display in the UI.
 #[derive(Clone, Debug)]
 pub struct DownloadInfo {
     pub id: usize,
@@ -58,20 +58,20 @@ impl DownloadInfo {
     }
 }
 
-/// Các đường dẫn mà ứng dụng cung cấp cho engine.
+/// Paths the application provides to the engine.
 #[derive(Clone, Debug)]
 pub struct DownloaderConfig {
-    /// Thư mục lưu phim mặc định.
+    /// Default directory for saving movies.
     pub output_dir: PathBuf,
-    /// Nơi lưu danh sách torrent, fastresume và DHT. `None`: dùng thư mục mặc định theo
-    /// hệ điều hành. Trên Android không có mặc định nên bắt buộc phải truyền
+    /// Where the torrent list, fastresume and DHT are stored. `None`: use the operating system's
+    /// default directory. Android has no default, so it must be provided there
     /// (`Context.getFilesDir()`).
     pub state_dir: Option<PathBuf>,
 }
 
 fn session_options(state_dir: Option<&Path>) -> SessionOptions {
     SessionOptions {
-        // Lưu danh sách torrent để mở lại app vẫn tải tiếp.
+        // Save the torrent list so downloads continue when the app is reopened.
         persistence: Some(SessionPersistenceConfig::Json {
             folder: state_dir.map(|d| d.join("session")),
         }),
@@ -87,14 +87,14 @@ fn session_options(state_dir: Option<&Path>) -> SessionOptions {
     }
 }
 
-/// Engine tải. Clone rẻ (dùng chung một session), có thể đưa vào tác vụ nền.
+/// Download engine. Cheap to clone (shares one session), can be moved into background tasks.
 #[derive(Clone)]
 pub struct Downloader {
     session: Arc<Session>,
 }
 
 impl Downloader {
-    /// Phải gọi bên trong tokio runtime.
+    /// Must be called inside a tokio runtime.
     pub async fn new(config: DownloaderConfig) -> Result<Self> {
         std::fs::create_dir_all(&config.output_dir)?;
         if let Some(dir) = &config.state_dir {
@@ -105,12 +105,12 @@ impl Downloader {
         Ok(Self { session })
     }
 
-    /// Dừng session (lưu fastresume, đóng kết nối), chờ tối đa `timeout`.
+    /// Stops the session (saves fastresume, closes connections), waiting at most `timeout`.
     pub async fn shutdown(&self, timeout: Duration) {
         let _ = tokio::time::timeout(timeout, self.session.stop()).await;
     }
 
-    /// Thêm magnet link; trả về tên torrent (nếu đã biết).
+    /// Adds a magnet link; returns the torrent name (if already known).
     pub async fn add_magnet(&self, magnet: String, output_dir: PathBuf) -> Result<String> {
         let opts = AddTorrentOptions {
             output_folder: Some(output_dir.to_string_lossy().into_owned()),
@@ -201,7 +201,7 @@ mod tests {
         (folder, opts.dht.unwrap().persistence.unwrap().config_filename)
     }
 
-    /// Android không có thư mục mặc định: mọi trạng thái phải nằm trong `state_dir`.
+    /// Android has no default directory: all state must live in `state_dir`.
     #[test]
     fn state_dir_holds_session_and_dht() {
         assert_eq!(
@@ -210,7 +210,7 @@ mod tests {
         );
     }
 
-    /// Desktop giữ thư mục mặc định của librqbit để không mất danh sách torrent cũ.
+    /// Desktop keeps librqbit's default directory so the existing torrent list isn't lost.
     #[test]
     fn no_state_dir_uses_library_defaults() {
         assert_eq!(state_paths(None), (None, None));

@@ -1,4 +1,4 @@
-//! Cài đặt [`Platform`] cho Android.
+//! [`Platform`] implementation for Android.
 
 use std::path::Path;
 
@@ -24,7 +24,7 @@ impl Android {
 
 impl Platform for Android {
     fn fonts(&self) -> UiFonts {
-        // Roboto của Android là font biến thiên: cùng một file cho cả nét thường và nét đậm.
+        // Android's Roboto is a variable font: the same file covers both regular and bold.
         let roboto = std::fs::read("/system/fonts/Roboto-Regular.ttf").ok();
         let weight = |w: f32| {
             let tweak = FontTweak { coords: VariationCoords::new([(b"wght", w)]), ..Default::default() };
@@ -50,7 +50,7 @@ impl Platform for Android {
     }
 
     fn uses_text_dialog(&self) -> bool {
-        // winit bỏ qua chữ từ bàn phím mềm của GameActivity.
+        // winit ignores text from the GameActivity soft keyboard.
         true
     }
 

@@ -2,7 +2,7 @@
 name = "movie-torrent-ui"
 version.workspace = true
 edition.workspace = true
-# Hiển thị trong hộp thoại Giới thiệu.
+# Shown in the About dialog.
 description.workspace = true
 
 [dependencies]
@@ -14,9 +14,9 @@ tokio.workspace = true
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { workspace = true, default-features = true }
 
-# Không bật sẵn loại activity: crate Android tự chọn `android-game-activity` hoặc
-# `android-native-activity` của eframe.
+# No activity type is enabled here: the Android crate picks eframe's `android-game-activity` or
+# `android-native-activity` itself.
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { workspace = true, features = ["clipboard", "default_fonts", "links", "system_fonts", "wgpu"] }
-# Biểu tượng một màu; ký tự nào thiếu thì lấy từ font hệ thống.
+# Monochrome icons; missing characters are taken from the system font.
 egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }

@@ -37,8 +37,8 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * Vỏ Android của app. Giao diện và engine nằm ở Rust (crates/android); các hàm public dưới đây
- * được Rust gọi từ luồng khác qua JNI (crates/android/src/java.rs).
+ * The app's Android shell. The UI and engine live in Rust (crates/android); the public methods
+ * below are called by Rust from other threads through JNI (crates/android/src/java.rs).
  */
 public class MainActivity extends GameActivity {
     private static final String TAG = "MovieTorrent";
@@ -60,7 +60,7 @@ public class MainActivity extends GameActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Chừa thanh trạng thái, thanh điều hướng và tai thỏ.
+        // Leave room for the status bar, navigation bar and display cutout.
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (view, insets) -> {
             Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -74,11 +74,12 @@ public class MainActivity extends GameActivity {
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         applySystemBarColors(config);
-        // Đổi cỡ chữ lúc app ở nền thì hệ thống gọi hàm này khi app hiện lại.
+        // If the font size changes while in the background, the system calls this when the app
+        // reappears.
         onTextSizeChanged();
     }
 
-    /** Cùng màu với thanh tiêu đề của giao diện (Palette.sidebar trong crates/ui). */
+    /** Same color as the UI's title bar (Palette.sidebar in crates/ui). */
     private void applySystemBarColors(Configuration config) {
         boolean dark = (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         int color = Color.parseColor(dark ? "#2A2A2D" : "#ECEBEF");
@@ -102,9 +103,9 @@ public class MainActivity extends GameActivity {
     }
 
     /**
-     * Vòng lặp giao diện Rust không tạo lại được trong cùng tiến trình, nên activity bị huỷ (vuốt
-     * khỏi danh sách gần đây) thì lưu trạng thái rồi kết thúc luôn tiến trình. Nếu hệ thống chỉ
-     * muốn tạo lại activity, ví dụ khi đổi màu theo hình nền, thì mở lại app ở tiến trình mới.
+     * The Rust UI loop can't be recreated in the same process, so when the activity is destroyed
+     * (swiped away from recent apps), save state and then end the process. If the system only wants
+     * to recreate the activity, e.g. when wallpaper colors change, reopen the app in a new process.
      */
     @Override
     protected void onDestroy() {
@@ -117,11 +118,11 @@ public class MainActivity extends GameActivity {
         super.onDestroy();
     }
 
-    // ---------------------------------------------------------------- Rust gọi vào
+    // ---------------------------------------------------------------- called by Rust
 
     /**
-     * Android 11 trở lên cho app ghi thẳng vào Download mà không cần quyền; bản cũ hơn dùng thư
-     * mục riêng của app trên bộ nhớ chung.
+     * Android 11 and later let the app write directly to Download without any permission; older
+     * versions use the app's own directory on shared storage.
      */
     public String downloadDir() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -147,7 +148,7 @@ public class MainActivity extends GameActivity {
         }
     }
 
-    /** Dùng TypedValue thay vì nhân fontScale, vì từ Android 14 chữ không phóng theo tỉ lệ thẳng. */
+    /** Uses TypedValue instead of multiplying by fontScale: since Android 14 text scales non-linearly. */
     public float spToDp(float sp) {
         DisplayMetrics metrics = getResources().getDisplayMetrics();
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density;
@@ -156,7 +157,7 @@ public class MainActivity extends GameActivity {
     public void copyText(String text) {
         runOnUiThread(() -> {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("magnet", text));
-            // Từ Android 13 hệ thống tự hiện thông báo đã copy.
+            // From Android 13, the system shows its own "copied" notification.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
             }

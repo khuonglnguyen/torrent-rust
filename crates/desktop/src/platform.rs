@@ -1,4 +1,4 @@
-//! Tích hợp với desktop Linux.
+//! Linux desktop integration.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

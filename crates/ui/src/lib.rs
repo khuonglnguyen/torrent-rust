@@ -1,4 +1,4 @@
-//! Giao diện egui của Movie Torrent, dùng chung cho mọi nền tảng.
+//! Movie Torrent's egui interface, shared by all platforms.
 
 mod app;
 pub mod platform;

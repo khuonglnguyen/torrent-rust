@@ -14,7 +14,7 @@
         android:label="@string/app_name"
         android:theme="@style/AppTheme">
 
-        <!-- configChanges: tránh tạo lại activity, vì mỗi lần như vậy phải khởi động lại tiến trình. -->
+        <!-- configChanges: avoid recreating the activity, since each time requires restarting the process. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"

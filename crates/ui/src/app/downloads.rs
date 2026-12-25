@@ -1,4 +1,4 @@
-//! Màn hình danh sách đang tải.
+//! Downloads list screen.
 
 use eframe::egui::{self, RichText};
 use movie_torrent_core::downloader::State;
@@ -42,7 +42,8 @@ impl MovieApp {
         scroll::show(egui::ScrollArea::vertical().auto_shrink(false), "downloads", touch, ui, |ui| {
             for d in &self.downloads {
                 let color = state_color(&p, d.state);
-                // Cả thẻ bấm được để xem chi tiết; các nút bên trong vẫn nhận click riêng.
+                // The whole card is clickable to view details; the buttons inside still get their
+                // own clicks.
                 let card = ui.scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
                     theme::card(ui).show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -151,12 +152,12 @@ impl MovieApp {
     }
 }
 
-/// Một dòng ngang gồm chữ cỡ `text`; màn hình hẹp thì cho xuống dòng.
+/// A horizontal row of `text`-sized text; on narrow screens it is allowed to wrap.
 fn row(ui: &mut egui::Ui, wrap: bool, text: theme::Text, content: impl FnOnce(&mut egui::Ui)) {
     if wrap {
         ui.scope(|ui| {
-            // Dòng chỉ có chữ nên không cần cao như nút bấm, nhưng phải đủ một dòng chữ:
-            // egui căn giữa chấm trạng thái theo chiều cao này.
+            // A text-only row needn't be as tall as a button, but must fit a full line of text:
+            // egui centers the status dot on this height.
             ui.spacing_mut().interact_size.y = text.height(ui).max(18.0);
             ui.horizontal_wrapped(content);
         });

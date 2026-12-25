@@ -18,7 +18,7 @@ fn main() -> anyhow::Result<()> {
         .enable_all()
         .build()?;
 
-    // Cho phép chọn thư mục lưu qua tham số dòng lệnh: movie-torrent /duong/dan
+    // Allow choosing the save directory with a command-line argument: movie-torrent /some/path
     let output_dir = std::env::args()
         .nth(1)
         .map(PathBuf::from)

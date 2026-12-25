@@ -1,4 +1,4 @@
-//! Thanh công cụ: ô tìm kiếm, nút thư mục.
+//! Toolbar: search field, folder button.
 
 use eframe::egui::{self, RichText, Stroke};
 use movie_torrent_core::search::Category;
@@ -17,7 +17,8 @@ impl MovieApp {
                 Tab::Search => "Tìm kiếm",
                 Tab::Downloads => "Đang tải",
             };
-            // Máy tính bảng để chữ to: nhường chỗ cho ô tìm kiếm, vì sidebar đã cho biết đang ở mục nào.
+            // Tablets with large text: make room for the search field, as the sidebar already shows
+            // the section.
             if chrome != WindowChrome::None || ui.available_width() >= 500.0 * self.text_scale {
                 ui.label(RichText::new(title).font(theme::TOOLBAR_TITLE.bold(ui)).color(p.text));
             }
@@ -63,7 +64,7 @@ impl MovieApp {
         );
     }
 
-    /// Ô tìm kiếm; bấm Enter (hoặc xong hộp thoại nhập chữ) thì tìm luôn.
+    /// Search field; pressing Enter (or finishing the text input dialog) searches right away.
     pub(super) fn search_field(&mut self, ui: &mut egui::Ui, width: f32) {
         const HINT: &str = "🔍  Tìm phim, ví dụ: Interstellar 2014";
         let p = Palette::of(ui);

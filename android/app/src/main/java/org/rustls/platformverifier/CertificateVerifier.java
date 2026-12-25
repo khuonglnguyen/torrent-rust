@@ -21,16 +21,16 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
 /**
- * Phần Java mà crate rustls-platform-verifier 0.7 gọi qua JNI (tên lớp và chữ ký hàm là cố định).
- * Kiểm tra chuỗi chứng chỉ bằng kho tin cậy của Android; tên miền do rustls tự kiểm tra sau đó.
- * Không kiểm tra thu hồi (OCSP/CRL).
+ * The Java part that the rustls-platform-verifier 0.7 crate calls through JNI (the class name and
+ * method signatures are fixed). Verifies the certificate chain against Android's trust store;
+ * rustls checks the domain name itself afterwards. Does not check revocation (OCSP/CRL).
  */
 final class CertificateVerifier {
     private static X509TrustManagerExtensions trustManager;
 
     private CertificateVerifier() {}
 
-    @SuppressWarnings("unused") // Rust gọi
+    @SuppressWarnings("unused") // called by Rust
     static VerificationResult verifyCertificateChain(
             Context context,
             String serverName,
@@ -56,7 +56,7 @@ final class CertificateVerifier {
         }
 
         try {
-            // Không có phần mở rộng này nghĩa là chứng chỉ không bị giới hạn mục đích sử dụng.
+            // Without this extension, the certificate has no restrictions on its usage.
             List<String> ekus = chain[0].getExtendedKeyUsage();
             if (ekus != null && Collections.disjoint(ekus, Arrays.asList(allowedEkus))) {
                 return new VerificationResult(VerificationResult.INVALID_EXTENSION, "EKU: " + ekus);

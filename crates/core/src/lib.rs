@@ -1,7 +1,7 @@
-//! Lõi của Movie Torrent: tìm kiếm và tải torrent.
+//! Core of Movie Torrent: searching for and downloading torrents.
 //!
-//! Crate này không phụ thuộc giao diện hay hệ điều hành cụ thể: mọi đường dẫn đều do
-//! ứng dụng (desktop, Android…) truyền vào.
+//! This crate doesn't depend on any specific UI or operating system: all paths are
+//! passed in by the application (desktop, Android…).
 
 pub mod downloader;
 pub mod format;

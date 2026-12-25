@@ -1,10 +1,10 @@
-//! Những việc giao diện cần hệ điều hành làm hộ. Mỗi nền tảng tự cài đặt [`Platform`].
+//! Things the UI needs the operating system to do. Each platform provides its own [`Platform`].
 
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, FontData};
 
-/// Font giao diện. Thiếu thì dùng font có sẵn của egui.
+/// UI fonts. If missing, egui's built-in fonts are used.
 #[derive(Default)]
 pub struct UiFonts {
     pub regular: Option<FontData>,
@@ -16,58 +16,58 @@ pub trait Platform {
         UiFonts::default()
     }
 
-    /// App chạy trong cửa sổ không viền và phải tự vẽ nút đóng/thu nhỏ/phóng to.
-    /// `false`: toàn màn hình, điều khiển bằng chạm.
+    /// The app runs in a borderless window and must draw its own close/minimize/maximize buttons.
+    /// `false`: full screen, touch controlled.
     fn has_window(&self) -> bool;
 
-    /// `false` thì ẩn các nút mở thư mục và `open_dir` không bao giờ được gọi.
+    /// If `false`, the open-folder buttons are hidden and `open_dir` is never called.
     fn can_open_dir(&self) -> bool;
 
-    /// Mở thư mục bằng trình quản lý file.
+    /// Opens a directory in the file manager.
     fn open_dir(&self, dir: &Path);
 
-    /// `false` thì ẩn nút đổi thư mục và `pick_dir` không bao giờ được gọi.
+    /// If `false`, the change-folder button is hidden and `pick_dir` is never called.
     fn can_pick_dir(&self) -> bool {
         false
     }
 
-    /// Cho người dùng chọn thư mục rồi gọi `on_picked`; không gọi nếu huỷ. Có thể trả về
-    /// ngay và gọi `on_picked` sau, từ luồng khác.
+    /// Lets the user pick a directory, then calls `on_picked`; not called if cancelled. May return
+    /// immediately and call `on_picked` later, from another thread.
     fn pick_dir(&self, _current: &Path, _on_picked: Box<dyn FnOnce(PathBuf) + Send>) {}
 
     fn copy_text(&self, ctx: &egui::Context, text: String) {
         ctx.copy_text(text);
     }
 
-    /// `true`: nhập chữ qua hộp thoại của hệ điều hành ([`Platform::ask_text`]) thay vì
-    /// gõ thẳng vào ô của egui.
+    /// `true`: enter text through the operating system's dialog ([`Platform::ask_text`]) instead of
+    /// typing directly into egui's field.
     fn uses_text_dialog(&self) -> bool {
         false
     }
 
-    /// Hỏi người dùng một dòng chữ; cách gọi lại giống `pick_dir`.
+    /// Asks the user for a line of text; the callback works like in `pick_dir`.
     fn ask_text(&self, _current: &str, _on_done: Box<dyn FnOnce(String) + Send>) {}
 
-    /// Người dùng vừa bấm nút Back của hệ thống? Đọc xong thì xoá.
+    /// Did the user just press the system Back button? Cleared once read.
     fn take_back_press(&self) -> bool {
         false
     }
 
-    /// Back ở màn hình gốc: đưa app xuống nền.
+    /// Back on the root screen: send the app to the background.
     fn leave(&self) {}
 
-    /// Đổi cỡ chữ gốc sang cỡ theo cài đặt cỡ chữ của hệ thống. Không nhất thiết tuyến tính:
-    /// từ Android 14, chữ to được phóng ít hơn chữ nhỏ.
+    /// Converts a base font size to the size for the system font setting. Not necessarily linear:
+    /// since Android 14, large text is scaled up less than small text.
     fn text_size(&self, size: f32) -> f32 {
         size
     }
 
-    /// Cài đặt cỡ chữ của hệ thống vừa đổi? Đọc xong thì xoá.
+    /// Did the system font size setting just change? Cleared once read.
     fn take_text_size_change(&self) -> bool {
         false
     }
 
-    /// Chế độ tối của hệ thống, nếu egui không tự nhận ra.
+    /// The system's dark mode, if egui can't detect it itself.
     fn dark_mode(&self) -> Option<bool> {
         None
     }

@@ -1,11 +1,11 @@
-//! Tìm kiếm torrent qua API JSON của The Pirate Bay (apibay.org).
+//! Torrent search through The Pirate Bay's JSON API (apibay.org).
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Deserializer};
 
 const API_BASE: &str = "https://apibay.org";
 
-/// Tracker công khai gắn vào magnet để tìm peer nhanh hơn.
+/// Public trackers added to magnets to find peers faster.
 const TRACKERS: &[&str] = &[
     "udp://tracker.opentrackr.org:1337/announce",
     "udp://open.stealth.si:80/announce",
@@ -16,7 +16,7 @@ const TRACKERS: &[&str] = &[
     "udp://tracker.dler.org:6969/announce",
 ];
 
-/// Danh mục của The Pirate Bay.
+/// The Pirate Bay categories.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Category {
     AllVideo,
@@ -60,7 +60,7 @@ impl Category {
     }
 }
 
-/// Một kết quả tìm kiếm.
+/// A search result.
 #[derive(Clone, Debug, Deserialize)]
 pub struct TorrentResult {
     #[serde(deserialize_with = "str_or_num")]
@@ -77,7 +77,7 @@ pub struct TorrentResult {
     pub added: u64,
     #[serde(default)]
     pub username: String,
-    /// Mã IMDb (vd "tt1160419"), nhiều torrent để trống.
+    /// IMDb ID (e.g. "tt1160419"), empty for many torrents.
     #[serde(default)]
     pub imdb: String,
 }
@@ -100,7 +100,7 @@ impl TorrentResult {
         format!("https://thepiratebay.org/description.php?id={}", self.id)
     }
 
-    /// Khoá để tra poster: mã IMDb nếu có, không thì tên phim + năm.
+    /// Key for looking up the poster: the IMDb ID if present, otherwise movie title + year.
     pub fn poster_key(&self) -> Option<String> {
         let id = self.imdb.trim();
         if id.starts_with("tt") && id.len() > 2 && id[2..].bytes().all(|b| b.is_ascii_digit()) {
@@ -111,7 +111,7 @@ impl TorrentResult {
     }
 }
 
-/// Rút tên phim (và năm) từ tên torrent, vd
+/// Extracts the movie title (and year) from the torrent name, e.g.
 /// "Dune.Part.Two.2024.1080p.WEBRip.x264" -> "dune part two 2024".
 pub fn title_query(name: &str) -> Option<String> {
     const STOP: &[&str] = &[
@@ -133,7 +133,7 @@ pub fn title_query(name: &str) -> Option<String> {
     let mut toks: Vec<&str> = Vec::new();
     for tok in cleaned.split_whitespace() {
         let lower = tok.to_ascii_lowercase();
-        // Tập phim: S01, S01E02, 1x02
+        // Episodes: S01, S01E02, 1x02
         let b = lower.as_bytes();
         let is_episode = (b.len() >= 3 && b[0] == b's' && b[1].is_ascii_digit() && b[2].is_ascii_digit())
             || (lower.contains('x')
@@ -146,7 +146,8 @@ pub fn title_query(name: &str) -> Option<String> {
             toks.push(tok);
         }
     }
-    // Năm phát hành là số năm cuối cùng (không đứng đầu), vd "Blade Runner 2049 2017".
+    // The release year is the last year number (not in first position), e.g. "Blade Runner 2049
+    // 2017".
     let (words, year) = match toks.iter().rposition(|t| is_year(t)).filter(|&i| i > 0) {
         Some(i) => (&toks[..i], Some(toks[i])),
         None => (&toks[..], None),
@@ -174,13 +175,13 @@ struct ImdbItem {
     id: String,
     i: Option<ImdbImage>,
     y: Option<u32>,
-    /// Tên phim
+    /// Movie title
     #[serde(default)]
     l: String,
-    /// Diễn viên chính
+    /// Main cast
     #[serde(default)]
     s: String,
-    /// Loại: movie, tvSeries, tvMiniSeries…
+    /// Type: movie, tvSeries, tvMiniSeries…
     #[serde(default)]
     qid: String,
 }
@@ -191,7 +192,7 @@ struct ImdbImage {
     image_url: String,
 }
 
-/// Ảnh thu nhỏ theo chiều rộng (px) thay vì ảnh gốc vài MB.
+/// Thumbnail scaled to a width (px) instead of the original image of several MB.
 fn sized_url(url: &str, width: u32) -> String {
     match url.rfind("._V1_") {
         Some(i) => format!("{}._V1_QL75_UX{width}_.jpg", &url[..i]),
@@ -199,7 +200,7 @@ fn sized_url(url: &str, width: u32) -> String {
     }
 }
 
-/// Thông tin chi tiết của một phim.
+/// Detailed information about a movie.
 #[derive(Clone, Debug, Default)]
 pub struct MovieDetails {
     pub imdb_id: String,
@@ -213,7 +214,7 @@ pub struct MovieDetails {
     pub description: String,
     pub awards: String,
     pub is_series: bool,
-    /// Poster cỡ lớn (JPEG).
+    /// Large poster (JPEG).
     pub poster: Option<Vec<u8>>,
 }
 
@@ -257,7 +258,7 @@ impl Searcher {
         Ok(Self { client })
     }
 
-    /// Tìm theo từ khoá trong một danh mục.
+    /// Searches by keyword within a category.
     pub async fn search(&self, query: &str, cat: Category) -> Result<Vec<TorrentResult>> {
         let url = format!(
             "{API_BASE}/q.php?q={}&cat={}",
@@ -267,13 +268,13 @@ impl Searcher {
         self.fetch(&url).await
     }
 
-    /// Top 100 của danh mục (trong 48 giờ gần nhất).
+    /// Top 100 of a category (in the last 48 hours).
     pub async fn top100(&self, cat: Category) -> Result<Vec<TorrentResult>> {
         let url = format!("{API_BASE}/precompiled/data_top100_{}.json", cat.code());
         self.fetch(&url).await
     }
 
-    /// Tìm phim trên IMDb theo khoá từ `poster_key` (mã IMDb hoặc tên + năm).
+    /// Finds a movie on IMDb by a key from `poster_key` (IMDb ID or title + year).
     async fn resolve(&self, key: &str) -> Result<Option<ImdbItem>> {
         let first = key
             .chars()
@@ -301,7 +302,7 @@ impl Searcher {
         Ok(resp.bytes().await?.to_vec())
     }
 
-    /// Tải poster nhỏ (bytes JPEG) theo khoá từ `poster_key`.
+    /// Downloads the small poster (JPEG bytes) by a key from `poster_key`.
     pub async fn poster(&self, key: &str) -> Result<Option<Vec<u8>>> {
         let Some(img) = self.resolve(key).await?.and_then(|it| it.i) else {
             return Ok(None);
@@ -309,7 +310,7 @@ impl Searcher {
         Ok(Some(self.get_bytes(&sized_url(&img.image_url, 120)).await?))
     }
 
-    /// Thông tin chi tiết + poster lớn, qua IMDb và Cinemeta (API công khai của Stremio).
+    /// Details + large poster, through IMDb and Cinemeta (Stremio's public API).
     pub async fn details(&self, key: &str) -> Result<Option<MovieDetails>> {
         let Some(hit) = self.resolve(key).await? else {
             return Ok(None);
@@ -323,7 +324,8 @@ impl Searcher {
             is_series,
             ..Default::default()
         };
-        // Thử đúng loại trước, rồi loại còn lại (IMDb đôi khi phân loại khác Cinemeta).
+        // Try the matching type first, then the other (IMDb sometimes classifies differently from
+        // Cinemeta).
         let kinds = if is_series { ["series", "movie"] } else { ["movie", "series"] };
         for kind in kinds {
             let url = format!("https://v3-cinemeta.strem.io/meta/{kind}/{}.json", hit.id);
@@ -364,14 +366,14 @@ impl Searcher {
             .error_for_status()?;
         let mut items: Vec<TorrentResult> =
             resp.json().await.context("Dữ liệu trả về không hợp lệ")?;
-        // apibay trả về 1 phần tử id=0 khi không có kết quả.
+        // apibay returns a single element with id=0 when there are no results.
         items.retain(|t| t.id != "0" && t.info_hash.chars().any(|c| c != '0'));
         items.sort_by_key(|t| std::cmp::Reverse(t.seeders));
         Ok(items)
     }
 }
 
-/// apibay lúc trả số dạng chuỗi ("123"), lúc dạng số (123).
+/// apibay returns numbers sometimes as strings ("123"), sometimes as numbers (123).
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum StrOrNum {

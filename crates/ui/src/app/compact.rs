@@ -1,4 +1,4 @@
-//! Bố cục cho màn hình điện thoại: thanh tiêu đề, một cột nội dung, thanh tab ở đáy.
+//! Phone layout: title bar, a single content column, tab bar at the bottom.
 
 use eframe::egui::{self, RichText, Stroke};
 use movie_torrent_core::downloader::State;
@@ -10,7 +10,7 @@ use super::{MovieApp, SortBy, Tab};
 use crate::scroll;
 use crate::theme::{self, Palette};
 
-// Chiều cao tối thiểu; chữ hệ thống to thì các thanh cao thêm cho vừa.
+// Minimum heights; with large system text the bars grow to fit.
 const TITLE_HEIGHT: f32 = 48.0;
 const TABS_HEIGHT: f32 = 60.0;
 const STATUS_HEIGHT: f32 = 24.0;
@@ -148,7 +148,8 @@ impl MovieApp {
                 (theme::PILL.height(ui) + 16.0).max(40.0),
             );
             let text_w = ui.available_width() - THUMB.x - 10.0 - button_size.x - 8.0;
-            // Các dòng cao bằng nhau, nên chọn cách xếp theo số liệu dài nhất có thể gặp.
+            // All rows have the same height, so choose the arrangement by the longest possible
+            // figures.
             let seeds_w = (theme::META.width(ui, "⬆ 9999") + 8.0).max(64.0);
             let meta_h = theme::META.height(ui);
             let meta_wraps = seeds_w + theme::META.width(ui, "⬇ 9999   1023.99 MB") > text_w;
@@ -157,7 +158,8 @@ impl MovieApp {
             let row_h = (text_h.max(THUMB.y) + 16.0).max(button_size.y + 8.0);
             ui.spacing_mut().item_spacing.y = 0.0;
             for t in self.results.iter().filter(|t| t.seeders >= self.min_seeders) {
-                // Cả dòng bấm được; nút "Tải" đặt sau nên vẫn nhận chạm riêng.
+                // The whole row is clickable; the "Tải" button comes later so it still gets its own
+                // taps.
                 let (row, resp) =
                     ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), egui::Sense::click());
                 if !ui.is_rect_visible(row) {

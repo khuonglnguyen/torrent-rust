@@ -1,4 +1,4 @@
-//! Hàm vẽ nhỏ dùng chung giữa các màn hình.
+//! Small drawing functions shared between screens.
 
 use eframe::egui::{self, Color32, RichText, Stroke};
 use movie_torrent_core::downloader::State;
@@ -54,7 +54,7 @@ pub(super) fn state_color(p: &Palette, s: State) -> Color32 {
     }
 }
 
-/// Vẽ poster vào `rect`; chưa có ảnh thì vẽ khung giữ chỗ.
+/// Draws the poster into `rect`; draws a placeholder if there is no image yet.
 pub(super) fn draw_poster(ui: &egui::Ui, rect: egui::Rect, state: Option<&Poster>, p: &Palette) {
     match state {
         Some(Poster::Ready(tex)) => {
@@ -80,7 +80,7 @@ pub(super) fn draw_poster(ui: &egui::Ui, rect: egui::Rect, state: Option<&Poster
     }
 }
 
-/// Nhãn thể loại dạng viên thuốc.
+/// Pill-shaped genre label.
 pub(super) fn tag(ui: &mut egui::Ui, text: &str, p: &Palette) {
     egui::Frame::new()
         .fill(p.accent.gamma_multiply(0.14))
@@ -91,13 +91,13 @@ pub(super) fn tag(ui: &mut egui::Ui, text: &str, p: &Palette) {
         });
 }
 
-/// Một dòng "Nhãn   giá trị" trong hộp thoại chi tiết; bỏ qua nếu trống.
+/// A "Label   value" row in the details dialog; skipped if empty.
 pub(super) fn info_row(ui: &mut egui::Ui, p: &Palette, label: &str, value: &str) {
     if value.is_empty() {
         return;
     }
     let font = theme::DETAIL.font(ui);
-    // "Giải thưởng" là nhãn dài nhất; các dòng thẳng cột với nhau.
+    // "Giải thưởng" (Awards) is the longest label; the rows line up in columns.
     let label_size = egui::vec2(
         (theme::DETAIL.width(ui, "Giải thưởng") + 6.0).max(78.0),
         theme::DETAIL.height(ui).max(16.0),
