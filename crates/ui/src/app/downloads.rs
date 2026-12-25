@@ -15,7 +15,7 @@ impl MovieApp {
         let p = Palette::of(ui);
         let ctx = ui.ctx().clone();
 
-        row(ui, compact, |ui| {
+        row(ui, compact, theme::BODY, |ui| {
             ui.label(RichText::new("Lưu tại").color(p.text_secondary));
             ui.label(
                 RichText::new(self.output_dir.display().to_string())
@@ -108,7 +108,7 @@ impl MovieApp {
                                 };
                                 theme::progress(ui, d.fraction(), bar);
                                 ui.add_space(2.0);
-                                row(ui, compact, |ui| {
+                                row(ui, compact, theme::DETAIL, |ui| {
                                     let font = theme::DETAIL.font(ui);
                                     let small = |s: String| RichText::new(s).font(font.clone()).color(p.text_secondary);
                                     theme::status_dot(ui, color);
@@ -151,12 +151,13 @@ impl MovieApp {
     }
 }
 
-/// Một dòng ngang; màn hình hẹp thì cho xuống dòng.
-fn row(ui: &mut egui::Ui, wrap: bool, content: impl FnOnce(&mut egui::Ui)) {
+/// Một dòng ngang gồm chữ cỡ `text`; màn hình hẹp thì cho xuống dòng.
+fn row(ui: &mut egui::Ui, wrap: bool, text: theme::Text, content: impl FnOnce(&mut egui::Ui)) {
     if wrap {
         ui.scope(|ui| {
-            // Dòng chỉ có chữ, không cần cao như nút bấm.
-            ui.spacing_mut().interact_size.y = 18.0;
+            // Dòng chỉ có chữ nên không cần cao như nút bấm, nhưng phải đủ một dòng chữ:
+            // egui căn giữa chấm trạng thái theo chiều cao này.
+            ui.spacing_mut().interact_size.y = text.height(ui).max(18.0);
             ui.horizontal_wrapped(content);
         });
     } else {
