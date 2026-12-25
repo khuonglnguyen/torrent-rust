@@ -29,7 +29,7 @@ fn main() -> anyhow::Result<()> {
             output_dir: output_dir.clone(),
             state_dir: None,
         }))
-        .context("Không khởi tạo được engine torrent")?;
+        .context("Could not initialize the torrent engine")?;
 
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
@@ -50,5 +50,5 @@ fn main() -> anyhow::Result<()> {
             Ok(Box::new(app))
         }),
     )
-    .map_err(|e| anyhow::anyhow!("Lỗi giao diện: {e}"))
+    .map_err(|e| anyhow::anyhow!("UI error: {e}"))
 }

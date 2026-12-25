@@ -68,7 +68,7 @@ impl Platform for Android {
 
     fn text_size(&self, size: f32) -> f32 {
         self.activity.sp_to_dp(size).unwrap_or_else(|e| {
-            log::error!("không đọc được cỡ chữ hệ thống: {e}");
+            log::error!("could not read the system font size: {e}");
             size
         })
     }

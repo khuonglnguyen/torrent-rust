@@ -90,7 +90,7 @@ final class CertificateVerifier {
                     return trustManager;
                 }
             }
-            throw new GeneralSecurityException("Không có X509TrustManager");
+            throw new GeneralSecurityException("No X509TrustManager available");
         }
         return trustManager;
     }

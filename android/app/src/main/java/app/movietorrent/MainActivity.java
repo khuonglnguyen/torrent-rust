@@ -143,7 +143,7 @@ public class MainActivity extends GameActivity {
             }
             return File.createTempFile("probe", ".tmp", dir).delete();
         } catch (IOException e) {
-            Log.w(TAG, "Không ghi được vào " + dir, e);
+            Log.w(TAG, "Cannot write to " + dir, e);
             return false;
         }
     }

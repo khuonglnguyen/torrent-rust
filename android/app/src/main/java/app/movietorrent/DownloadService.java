@@ -49,7 +49,7 @@ public class DownloadService extends Service {
             } catch (IllegalStateException e) {
                 // Android 12+ disallows starting while the app is in the background; the next call
                 // retries.
-                Log.w(TAG, "Chưa khởi động được service", e);
+                Log.w(TAG, "Could not start the service yet", e);
             }
         }
     }

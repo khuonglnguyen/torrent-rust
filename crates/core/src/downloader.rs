@@ -196,7 +196,7 @@ mod tests {
     fn state_paths(state_dir: Option<&Path>) -> (Option<PathBuf>, Option<PathBuf>) {
         let opts = session_options(state_dir);
         let Some(SessionPersistenceConfig::Json { folder }) = opts.persistence else {
-            panic!("phải lưu danh sách torrent dạng JSON");
+            panic!("the torrent list must be persisted as JSON");
         };
         (folder, opts.dht.unwrap().persistence.unwrap().config_filename)
     }

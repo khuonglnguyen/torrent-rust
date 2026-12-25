@@ -318,7 +318,7 @@ mod tests {
             phone.wait(5.0);
             let coast = phone.top - released_at;
             let expected = fling_distance(4000.0);
-            assert!((coast / expected - 1.0).abs() < 0.15, "{fps} fps: {coast}, cần {expected}");
+            assert!((coast / expected - 1.0).abs() < 0.15, "{fps} fps: {coast}, expected {expected}");
         }
     }
 
@@ -335,7 +335,7 @@ mod tests {
         ]);
         phone.wait(5.0);
         let expected = 200.0 + fling_distance(2000.0);
-        assert!((phone.top / expected - 1.0).abs() < 0.15, "{}, cần {expected}", phone.top);
+        assert!((phone.top / expected - 1.0).abs() < 0.15, "{}, expected {expected}", phone.top);
         assert_eq!(phone.clicks, 0);
     }
 

@@ -79,7 +79,7 @@ impl Activity {
             Ok(())
         });
         if let Err(e) = res {
-            log::error!("gọi Java {name:?} lỗi: {e}");
+            log::error!("Java call {name:?} failed: {e}");
         }
     }
 
