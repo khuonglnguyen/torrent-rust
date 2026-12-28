@@ -1,5 +1,6 @@
 //! Torrent download engine, using librqbit (BitTorrent written in Rust).
 
+use std::net::{Ipv6Addr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -69,6 +70,11 @@ pub struct DownloaderConfig {
     pub state_dir: Option<PathBuf>,
 }
 
+/// `false` when the system has IPv6 turned off (e.g. the `ipv6.disable=1` kernel parameter).
+fn has_ipv6() -> bool {
+    UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).is_ok()
+}
+
 fn session_options(state_dir: Option<&Path>) -> SessionOptions {
     SessionOptions {
         // Save the torrent list so downloads continue when the app is reopened.
@@ -83,6 +89,8 @@ fn session_options(state_dir: Option<&Path>) -> SessionOptions {
             ..Default::default()
         }),
         fastresume: true,
+        // The DHT socket is IPv6 by default, and the session fails to start if it can't be opened.
+        ipv4_only: !has_ipv6(),
         ..Default::default()
     }
 }
@@ -208,6 +216,20 @@ mod tests {
             state_paths(Some(Path::new("/data/app"))),
             (Some("/data/app/session".into()), Some("/data/app/dht.json".into()))
         );
+    }
+
+    /// Also covers systems without IPv6 when run on one.
+    #[tokio::test]
+    async fn engine_starts() {
+        let dir = std::env::temp_dir().join(format!("movie-torrent-test-{}", std::process::id()));
+        let config = DownloaderConfig { output_dir: dir.join("out"), state_dir: Some(dir.join("state")) };
+        let started = Downloader::new(config).await;
+        let error = started.as_ref().err().map(|e| format!("{e:#}"));
+        if let Ok(downloader) = started {
+            downloader.shutdown(Duration::from_secs(3)).await;
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(error, None);
     }
 
     /// Desktop keeps librqbit's default directory so the existing torrent list isn't lost.
