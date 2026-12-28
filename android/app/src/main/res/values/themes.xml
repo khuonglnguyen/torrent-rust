@@ -2,7 +2,6 @@
 <resources>
     <color name="ic_launcher_background">#1E2A3A</color>
 
-    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="colorAccent">#007AFF</item>
-    </style>
+    <!-- Only visible until Compose draws the first frame; see ui/Theme.kt for the real theme. -->
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>

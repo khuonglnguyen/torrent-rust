@@ -1,15 +1,18 @@
 # Android version
 
-The egui interface and the download engine are shared with desktop (`crates/ui`, `crates/core`). Android-specific parts:
+The search and download engine is shared with desktop (`crates/core`). The interface is native: Kotlin, Jetpack Compose and Material 3 Expressive. Android-specific parts:
 
 | Directory | Role |
 |---|---|
-| `crates/android` | Rust library: `android_main`, `Platform` implementation, JNI bridge |
-| `android/` | Gradle project: activity, foreground service, certificate verification, icon |
+| `crates/android` | Rust library: what the engine offers to Kotlin |
+| `crates/uniffi-bindgen` | Build tool that generates the Kotlin side of `crates/android` |
+| `android/` | Gradle project: interface, foreground service, certificate verification, icon |
+
+**The move from egui is in progress.** The search screen and movie details are done. The downloads list, the About dialog and app updates don't have a screen yet; the engine functions for them already exist. Until they are done, don't publish a release from this code: users would lose those features, including the ability to update.
 
 ## Build
 
-Requires JDK 17+, the Android SDK (platform 36), NDK 28.2.13676358 and Rust:
+Requires JDK 17+, the Android SDK (platform 37.1), NDK 28.2.13676358 and Rust:
 
 ```bash
 rustup target add aarch64-linux-android
@@ -21,7 +24,9 @@ cd android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Gradle calls `cargo ndk` itself, and always builds Rust with the release profile. By default it only builds for 64-bit phones. To add another architecture, for example for an emulator: `rustup target add x86_64-linux-android`, then `./gradlew assembleDebug -Pabis=arm64-v8a,x86_64`.
+Gradle calls `cargo ndk` itself, and always builds Rust with the release profile. It also generates the Kotlin code for the engine (package `app.movietorrent.engine`). By default it only builds for 64-bit phones. To add another architecture, for example for an emulator: `rustup target add x86_64-linux-android`, then `./gradlew assembleDebug -Pabis=arm64-v8a,x86_64`.
+
+The interface's logic has unit tests: `./gradlew testDebugUnitTest`.
 
 For an APK to publish, use `./gradlew assembleRelease`; the result is `app/build/outputs/apk/release/torrent-android-<version>.apk`.
 
@@ -46,15 +51,14 @@ Things to watch for:
 
 - **Where movies are saved**: `Download/MovieTorrent` on Android 11 and later; older versions use the app's own directory (`Android/data/app.movietorrent/files/Movies`).
 - **Running in the background**: while a torrent is downloading, `DownloadService` keeps the app alive and shows progress. The service stops itself when downloads finish. Swiping the app away from the recent apps list quits it completely; downloads continue when it is reopened.
-- **App updates**: checked at startup and from the "Giới thiệu" (About) dialog (`crates/core/src/update.rs`). The APK is downloaded to the app's private storage and handed to the system installer through a `FileProvider`. The first time, Android asks the user to allow installing apps from Movie Torrent.
-- **Text input**: goes through an Android dialog, because winit ignores text from the `GameActivity` soft keyboard.
-- **Scrolling**: `crates/ui/src/scroll.rs` coasts along the `OverScroller` curve, about 60% further (adjust with `FRICTION_SCALE`), replacing egui's built-in momentum. New vertical scroll areas should use `scroll::show`.
-- **Font size**: follows Android's font size setting, and changes apply immediately. The sizes are in the "font sizes" section of `crates/ui/src/theme.rs`; each role has one size for desktop and one (in sp) for Android. For new text, pick an existing role instead of hard-coding a number; dimensions that contain text must be computed from the line height.
-- **Layout**: when the screen's short side is under 600 dp (multiplied by the font scale), `crates/ui/src/app/compact.rs` is used; tablets use the same layout as desktop.
+- **Bridge**: functions and types exported from `crates/android/src` with `#[uniffi::...]` become Kotlin code through [UniFFI](https://mozilla.github.io/uniffi-rs/). `suspend` functions run on the engine's own tokio runtime; cancelling them in Kotlin only discards the result.
+- **Engine lifetime**: `EngineHolder` creates the engine once per process, so it survives rotation and other activity restarts.
+- **Colors**: taken from the wallpaper on Android 12 and later; older versions use the fixed palettes in `ui/Theme.kt`.
+- **Text in the interface** is in `res/values/strings.xml`. Error messages come from Rust.
 
 ## Common pitfalls
 
 - **`targetSdk` is deliberately 34**: from 35, Android limits `dataSync` services to 6 hours per day.
-- **Activity recreation**: winit can only create one event loop per process. When the system forces the activity to be recreated, `RestartActivity` reopens the app in a new process.
 - **`CertificateVerifier.java`** is the Java part that the `rustls-platform-verifier` crate calls into. The class name and method signatures must match that crate's version; remember to recheck them when upgrading. This implementation does not check for revoked certificates.
-- **`games-activity`** must be the exact version supported by the `android-activity` crate.
+- **UniFFI** must be the same version in `crates/android` and `crates/uniffi-bindgen`, which the workspace `Cargo.toml` ensures.
+- **The `kotlin-gradle-plugin` and Compose plugin versions** in `android/build.gradle.kts` must match.

@@ -29,9 +29,9 @@ The project is a Cargo workspace; shared code is kept separate from platform-spe
 | Crate | Role |
 |---|---|
 | `crates/core` | Search (apibay.org, IMDb) and the `librqbit` download engine. No UI, not tied to any operating system |
-| `crates/ui` | The `egui` interface; talks to the operating system through the `Platform` trait |
+| `crates/ui` | The desktop interface (`egui`); talks to the operating system through the `Platform` trait |
 | `crates/desktop` | Ubuntu version: window, system fonts, choosing and opening folders, `.deb` packaging |
-| `crates/android`, `android/` | Android version: Rust library and Gradle project |
+| `crates/android`, `android/` | Android version: bridge from Rust to Kotlin, and the Gradle project with the Jetpack Compose interface |
 
 Packaging: `cargo deb -p movie-torrent`. Running tests: `cargo test --workspace`.
 

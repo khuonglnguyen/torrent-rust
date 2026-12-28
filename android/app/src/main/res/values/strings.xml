@@ -1,12 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Movie Torrent</string>
+
+    <!-- Notification -->
     <string name="channel_downloads">Tiến độ tải</string>
-    <string name="copied">Đã copy magnet link</string>
     <string name="downloading">Đang tải</string>
+
+    <!-- Startup -->
     <string name="fatal_title">Không khởi động được</string>
-    <string name="no_installer">Không mở được trình cài đặt</string>
-    <string name="search">Tìm</string>
-    <string name="search_hint">Ví dụ: Interstellar 2014</string>
-    <string name="search_title">Tìm phim</string>
+
+    <!-- Search -->
+    <string name="search_hint">Tìm phim, ví dụ: Interstellar 2014</string>
+    <string name="clear">Xoá từ khoá</string>
+    <string name="top100">Top 100</string>
+    <string name="min_seeders">Từ %d seed</string>
+    <string name="sort_seeders">Nhiều seed</string>
+    <string name="sort_size">Dung lượng</string>
+    <string name="sort_added">Mới nhất</string>
+    <string name="sort_name">Tên</string>
+    <string name="category_all_video">Tất cả video</string>
+    <string name="category_movies">Phim</string>
+    <string name="category_hd_movies">Phim HD</string>
+    <string name="category_uhd_movies">Phim 4K</string>
+    <string name="category_tv_shows">TV show</string>
+    <string name="category_hd_tv_shows">TV show HD</string>
+    <string name="search_start_title">Tìm phim để bắt đầu</string>
+    <string name="search_start_text">Nhập tên phim ở phía trên, hoặc xem Top 100.</string>
+    <string name="search_nothing_title">Không có kết quả</string>
+    <string name="search_nothing_text">Thử từ khoá ngắn hơn hoặc danh mục khác.</string>
+    <string name="search_filtered_text">Tìm thấy %1$d torrent, nhưng không có torrent nào từ %2$d seed trở lên.</string>
+    <string name="search_failed_title">Không tìm được</string>
+    <string name="retry">Thử lại</string>
+    <plurals name="result_count">
+        <item quantity="other">%d kết quả</item>
+    </plurals>
+    <string name="seeders">%s seed</string>
+    <string name="leechers">%s leech</string>
+
+    <!-- Download -->
+    <string name="download">Tải</string>
+    <string name="download_starting">Đang thêm…</string>
+    <string name="download_started">Đã bắt đầu tải: %s</string>
+    <string name="download_failed">Không thêm được \"%1$s\": %2$s</string>
+
+    <!-- Movie details -->
+    <string name="movie">Phim lẻ</string>
+    <string name="series">Phim bộ</string>
+    <string name="no_description">Chưa có mô tả.</string>
+    <string name="director">Đạo diễn</string>
+    <string name="cast">Diễn viên</string>
+    <string name="awards">Giải thưởng</string>
+    <string name="details_missing">Không tìm thấy thông tin phim này trên IMDb.</string>
+    <string name="details_failed">Không tải được thông tin: %s</string>
+    <string name="copy_magnet">Copy magnet</string>
+    <string name="copied">Đã copy magnet link</string>
+    <string name="torrent_page">Trang torrent</string>
+    <string name="imdb">IMDb</string>
+    <string name="no_browser">Không mở được trình duyệt</string>
 </resources>

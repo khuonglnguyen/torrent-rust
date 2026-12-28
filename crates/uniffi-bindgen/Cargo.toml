@@ -1,0 +1,9 @@
+[package]
+name = "uniffi-bindgen"
+version.workspace = true
+edition.workspace = true
+description = "Generates the Kotlin side of crates/android; run by Gradle"
+
+[dependencies]
+# Must be the same version as in crates/android.
+uniffi = { workspace = true, features = ["cli"] }

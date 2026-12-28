@@ -14,6 +14,7 @@ movie-torrent-ui = { path = "crates/ui" }
 anyhow = "1.0.105"
 eframe = { version = "0.38", default-features = false }
 tokio = { version = "1", features = ["full"] }
+uniffi = "0.33"
 
 [profile.release]
 strip = true
