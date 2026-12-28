@@ -42,7 +42,7 @@ fn run(app: AndroidApp, activity: Activity) -> anyhow::Result<()> {
     let output_dir = PathBuf::from(activity.download_dir().context("Không có thư mục tải về")?);
 
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
-    let config = DownloaderConfig { output_dir: output_dir.clone(), state_dir: Some(state_dir) };
+    let config = DownloaderConfig { output_dir: output_dir.clone(), state_dir: Some(state_dir), listen: false };
     let downloader = rt
         .block_on(Downloader::new(config))
         .context("Không khởi tạo được engine torrent")?;

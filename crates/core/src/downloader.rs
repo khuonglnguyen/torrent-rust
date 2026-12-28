@@ -9,8 +9,8 @@ use anyhow::Result;
 use librqbit::api::TorrentIdOrHash;
 use librqbit::dht::DhtPersistenceConfig;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, Session, SessionOptions,
-    SessionPersistenceConfig, TorrentStatsState,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ListenerOptions, Session,
+    SessionOptions, SessionPersistenceConfig, TorrentStatsState,
 };
 
 /// State of a torrent, for display in the UI.
@@ -68,6 +68,9 @@ pub struct DownloaderConfig {
     /// default directory. Android has no default, so it must be provided there
     /// (`Context.getFilesDir()`).
     pub state_dir: Option<PathBuf>,
+    /// Accept incoming peer connections (TCP, on a port chosen by the system). When off, only peers
+    /// that accept connections themselves can be reached.
+    pub listen: bool,
 }
 
 /// `false` when the system has IPv6 turned off (e.g. the `ipv6.disable=1` kernel parameter).
@@ -75,7 +78,8 @@ fn has_ipv6() -> bool {
     UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).is_ok()
 }
 
-fn session_options(state_dir: Option<&Path>) -> SessionOptions {
+fn session_options(state_dir: Option<&Path>, listen: bool) -> SessionOptions {
+    let ipv4_only = !has_ipv6();
     SessionOptions {
         // Save the torrent list so downloads continue when the app is reopened.
         persistence: Some(SessionPersistenceConfig::Json {
@@ -90,7 +94,8 @@ fn session_options(state_dir: Option<&Path>) -> SessionOptions {
         }),
         fastresume: true,
         // The DHT socket is IPv6 by default, and the session fails to start if it can't be opened.
-        ipv4_only: !has_ipv6(),
+        ipv4_only,
+        listen: listen.then(|| ListenerOptions { ipv4_only, ..Default::default() }),
         ..Default::default()
     }
 }
@@ -108,7 +113,7 @@ impl Downloader {
         if let Some(dir) = &config.state_dir {
             std::fs::create_dir_all(dir)?;
         }
-        let opts = session_options(config.state_dir.as_deref());
+        let opts = session_options(config.state_dir.as_deref(), config.listen);
         let session = Session::new_with_opts(config.output_dir, opts).await?;
         Ok(Self { session })
     }
@@ -202,7 +207,7 @@ mod tests {
     use super::*;
 
     fn state_paths(state_dir: Option<&Path>) -> (Option<PathBuf>, Option<PathBuf>) {
-        let opts = session_options(state_dir);
+        let opts = session_options(state_dir, false);
         let Some(SessionPersistenceConfig::Json { folder }) = opts.persistence else {
             panic!("the torrent list must be persisted as JSON");
         };
@@ -222,14 +227,23 @@ mod tests {
     #[tokio::test]
     async fn engine_starts() {
         let dir = std::env::temp_dir().join(format!("movie-torrent-test-{}", std::process::id()));
-        let config = DownloaderConfig { output_dir: dir.join("out"), state_dir: Some(dir.join("state")) };
+        let config = DownloaderConfig {
+            output_dir: dir.join("out"),
+            state_dir: Some(dir.join("state")),
+            listen: true,
+        };
         let started = Downloader::new(config).await;
         let error = started.as_ref().err().map(|e| format!("{e:#}"));
+        let mut accepts_peers = false;
         if let Ok(downloader) = started {
+            if let Some(addr) = downloader.session.listen_addr() {
+                accepts_peers = tokio::net::TcpStream::connect(("127.0.0.1", addr.port())).await.is_ok();
+            }
             downloader.shutdown(Duration::from_secs(3)).await;
         }
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(error, None);
+        assert!(accepts_peers, "no TCP port is open for incoming peers");
     }
 
     /// Desktop keeps librqbit's default directory so the existing torrent list isn't lost.

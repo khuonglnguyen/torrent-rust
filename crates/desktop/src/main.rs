@@ -28,6 +28,7 @@ fn main() -> anyhow::Result<()> {
         .block_on(Downloader::new(DownloaderConfig {
             output_dir: output_dir.clone(),
             state_dir: None,
+            listen: true,
         }))
         .context("Could not initialize the torrent engine")?;
 
