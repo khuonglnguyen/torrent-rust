@@ -1,8 +1,11 @@
 mod platform;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Context;
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+use eframe::wgpu::MemoryHints;
 use movie_torrent_core::downloader::{Downloader, DownloaderConfig};
 use movie_torrent_ui::MovieApp;
 
@@ -11,6 +14,18 @@ fn default_download_dir() -> PathBuf {
         .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
         .unwrap_or_else(|| PathBuf::from("."))
         .join("MovieTorrent")
+}
+
+/// By default wgpu reserves GPU memory in blocks of 128 MB and 64 MB, far more than this UI needs.
+fn use_small_gpu_blocks(config: &mut WgpuConfiguration) {
+    if let WgpuSetup::CreateNew(setup) = &mut config.wgpu_setup {
+        let describe = setup.device_descriptor.clone();
+        setup.device_descriptor = Arc::new(move |adapter| {
+            let mut device = describe(adapter);
+            device.memory_hints = MemoryHints::MemoryUsage;
+            device
+        });
+    }
 }
 
 fn main() -> anyhow::Result<()> {
@@ -32,7 +47,7 @@ fn main() -> anyhow::Result<()> {
         }))
         .context("Could not initialize the torrent engine")?;
 
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1100.0, 700.0])
             .with_min_inner_size([700.0, 400.0])
@@ -42,6 +57,7 @@ fn main() -> anyhow::Result<()> {
             .with_app_id("movie-torrent"),
         ..Default::default()
     };
+    use_small_gpu_blocks(&mut options.wgpu_options);
 
     eframe::run_native(
         "movie-torrent",
