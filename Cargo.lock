@@ -3084,8 +3084,6 @@ dependencies = [
  "eframe",
  "movie-torrent-core",
  "movie-torrent-ui",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
  "rfd",
  "tokio",
 ]
@@ -3117,6 +3115,17 @@ dependencies = [
  "serde_json",
  "tokio",
  "urlencoding",
+]
+
+[[package]]
+name = "movie-torrent-macos"
+version = "0.1.5"
+dependencies = [
+ "anyhow",
+ "movie-torrent-core",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

@@ -1,0 +1,4 @@
+module MovieTorrentCore {
+    header "movie_torrent.h"
+    export *
+}

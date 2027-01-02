@@ -1,11 +1,9 @@
-#[cfg_attr(target_os = "macos", path = "platform_macos.rs")]
 mod platform;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
-use eframe::egui::ViewportBuilder;
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
 use eframe::wgpu::MemoryHints;
 use movie_torrent_core::downloader::{Downloader, DownloaderConfig};
@@ -16,19 +14,6 @@ fn default_download_dir() -> PathBuf {
         .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
         .unwrap_or_else(|| PathBuf::from("."))
         .join("MovieTorrent")
-}
-
-/// Borderless and transparent: the UI draws the frame itself.
-#[cfg(not(target_os = "macos"))]
-fn window_frame(viewport: ViewportBuilder) -> ViewportBuilder {
-    viewport.with_decorations(false).with_transparent(true)
-}
-
-/// The system's frame, with the UI extending under an invisible title bar. A borderless window can't
-/// be resized by its edges on macOS.
-#[cfg(target_os = "macos")]
-fn window_frame(viewport: ViewportBuilder) -> ViewportBuilder {
-    viewport.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false)
 }
 
 /// By default wgpu reserves GPU memory in blocks of 128 MB and 64 MB, far more than this UI needs.
@@ -63,13 +48,13 @@ fn main() -> anyhow::Result<()> {
         .context("Could not initialize the torrent engine")?;
 
     let mut options = eframe::NativeOptions {
-        viewport: window_frame(
-            ViewportBuilder::default()
-                .with_inner_size([1100.0, 700.0])
-                .with_min_inner_size([700.0, 400.0])
-                .with_title("Movie Torrent")
-                .with_app_id("movie-torrent"),
-        ),
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size([1100.0, 700.0])
+            .with_min_inner_size([700.0, 400.0])
+            .with_title("Movie Torrent")
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_app_id("movie-torrent"),
         ..Default::default()
     };
     use_small_gpu_blocks(&mut options.wgpu_options);

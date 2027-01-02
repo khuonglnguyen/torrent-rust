@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- The system's own menus and dialogs also appear in Vietnamese. -->
+    <key>CFBundleDevelopmentRegion</key>
+    <string>vi</string>
     <key>CFBundleIdentifier</key>
     <string>app.movietorrent</string>
     <key>CFBundleName</key>
@@ -20,7 +23,7 @@
     <key>CFBundleVersion</key>
     <string>0.0.0</string>
     <key>LSMinimumSystemVersion</key>
-    <string>11.0</string>
+    <string>13.0</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key>

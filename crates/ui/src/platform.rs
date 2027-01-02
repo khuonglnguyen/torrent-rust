@@ -16,18 +16,9 @@ pub trait Platform {
         UiFonts::default()
     }
 
-    /// The app runs in a window. `false`: full screen, touch controlled.
+    /// The app runs in a borderless window and must draw its own close/minimize/maximize buttons.
+    /// `false`: full screen, touch controlled.
     fn has_window(&self) -> bool;
-
-    /// `true`: the operating system draws the window frame, with its close/minimize/maximize buttons
-    /// over the top-left corner of the UI. `false`: the window is borderless and the app draws them.
-    fn has_native_frame(&self) -> bool {
-        false
-    }
-
-    fn is_maximized(&self, ctx: &egui::Context) -> bool {
-        ctx.input(|i| i.viewport().maximized.unwrap_or(false))
-    }
 
     /// If `false`, the open-folder buttons are hidden and `open_dir` is never called.
     fn can_open_dir(&self) -> bool;
