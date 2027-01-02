@@ -80,13 +80,15 @@ impl Palette {
     }
 }
 
-/// The window frame the app has to draw itself.
+/// The window frame around the UI.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WindowChrome {
     /// Floating window: rounded corners, drag edges to resize.
     Floating,
     /// Maximized window.
     Maximized,
+    /// The operating system draws the frame and its buttons, and handles resizing (macOS).
+    Native,
     /// Full screen, no concept of windows (Android).
     None,
 }
@@ -340,11 +342,15 @@ pub fn paint_window(ui: &Ui, chrome: WindowChrome, sidebar_width: f32) -> Rect {
     rect
 }
 
-/// The three traffic-light buttons: close / minimize / maximize.
+/// The three traffic-light buttons: close / minimize / maximize. With a native frame, only leaves
+/// room for the system's own buttons.
 pub fn traffic_lights(ui: &mut Ui, chrome: WindowChrome) {
     let d = 12.0;
     let gap = 8.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(d * 3.0 + gap * 2.0, d), Sense::hover());
+    if chrome == WindowChrome::Native {
+        return;
+    }
     let group_hovered = resp.hovered()
         || ui.rect_contains_pointer(rect.expand(4.0));
     let focused = ui.ctx().input(|i| i.viewport().focused.unwrap_or(true));
@@ -397,13 +403,14 @@ pub fn traffic_lights(ui: &mut Ui, chrome: WindowChrome) {
 }
 
 /// Empty toolbar area: drag to move, double-click to maximize.
-pub fn drag_region(ui: &mut Ui, rect: Rect, chrome: WindowChrome) {
+/// `is_maximized` is only called on a double-click.
+pub fn drag_region(ui: &mut Ui, rect: Rect, chrome: WindowChrome, is_maximized: impl FnOnce() -> bool) {
     if chrome == WindowChrome::None {
         return;
     }
     let resp = ui.interact(rect, ui.scope_id().with("drag_region"), Sense::click_and_drag());
     if resp.double_clicked() {
-        ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(chrome != WindowChrome::Maximized));
+        ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!is_maximized()));
     } else if resp.drag_started_by(egui::PointerButton::Primary) {
         ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
     }

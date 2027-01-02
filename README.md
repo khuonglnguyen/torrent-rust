@@ -1,6 +1,6 @@
 # Movie Torrent
 
-An app for Ubuntu and Android, written in Rust: search for movies on The Pirate Bay (through the apibay.org API) and download the torrents right in the app, with no need for µTorrent or any other client.
+An app for Ubuntu, macOS and Android, written in Rust: search for movies on The Pirate Bay (through the apibay.org API) and download the torrents right in the app, with no need for µTorrent or any other client.
 
 ## Build and run on Ubuntu
 
@@ -10,6 +10,16 @@ cargo build --release
 ./target/release/movie-torrent                 # saves to ~/Downloads/MovieTorrent
 ./target/release/movie-torrent /mnt/movies     # or choose another folder
 ```
+
+## Build and run on macOS
+
+```bash
+# Requires Rust (rustup) and the Xcode Command Line Tools (xcode-select --install).
+cargo run --release -p movie-torrent           # run without packaging
+./scripts/bundle-macos.sh                      # "Movie Torrent.app" and a .dmg in target/macos
+```
+
+The app is built for the architecture of the Mac it is built on, and is only signed ad hoc: on another Mac, macOS warns about an unidentified developer the first time it is opened.
 
 ## Features
 
@@ -30,10 +40,10 @@ The project is a Cargo workspace; shared code is kept separate from platform-spe
 |---|---|
 | `crates/core` | Search (apibay.org, IMDb) and the `librqbit` download engine. No UI, not tied to any operating system |
 | `crates/ui` | The `egui` interface; talks to the operating system through the `Platform` trait |
-| `crates/desktop` | Ubuntu version: window, system fonts, choosing and opening folders, `.deb` packaging |
+| `crates/desktop` | Ubuntu and macOS version: window, system fonts, choosing and opening folders, `.deb` packaging. `platform.rs` is for Ubuntu, `platform_macos.rs` for macOS |
 | `crates/android`, `android/` | Android version: Rust library and Gradle project |
 
-Packaging: `cargo deb -p movie-torrent`. Running tests: `cargo test --workspace`.
+Packaging: `cargo deb -p movie-torrent` on Ubuntu, `scripts/bundle-macos.sh` on macOS. Running tests: `cargo test --workspace`.
 
 For how to build the Android version and how it works, see [docs/android.md](docs/android.md).
 

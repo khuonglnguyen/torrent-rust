@@ -492,7 +492,9 @@ impl eframe::App for MovieApp {
         let ctx = ui.ctx().clone();
         let chrome = if !self.platform.has_window() {
             WindowChrome::None
-        } else if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+        } else if self.platform.has_native_frame() {
+            WindowChrome::Native
+        } else if self.platform.is_maximized(&ctx) {
             WindowChrome::Maximized
         } else {
             WindowChrome::Floating

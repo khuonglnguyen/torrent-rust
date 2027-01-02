@@ -10,7 +10,7 @@ impl MovieApp {
     pub(super) fn ui_toolbar(&mut self, ui: &mut egui::Ui, chrome: WindowChrome) {
         let p = Palette::of(ui);
         let ctx = ui.ctx().clone();
-        theme::drag_region(ui, ui.max_rect(), chrome);
+        theme::drag_region(ui, ui.max_rect(), chrome, || self.platform.is_maximized(&ctx));
 
         ui.horizontal_centered(|ui| {
             let title = match self.tab {

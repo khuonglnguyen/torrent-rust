@@ -12,7 +12,8 @@ impl MovieApp {
         let p = Palette::of(ui);
         // Window drag area above the sidebar
         let top = egui::Rect::from_min_size(ui.max_rect().min - egui::vec2(10.0, 16.0), egui::vec2(self.sidebar_width(), self.toolbar_height()));
-        theme::drag_region(ui, top, chrome);
+        let ctx = ui.ctx().clone();
+        theme::drag_region(ui, top, chrome, || self.platform.is_maximized(&ctx));
 
         if chrome != WindowChrome::None {
             ui.horizontal(|ui| {
