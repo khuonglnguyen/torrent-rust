@@ -78,7 +78,7 @@ pub struct TorrentResult {
     #[serde(default)]
     pub username: String,
     /// IMDb ID (e.g. "tt1160419"), empty for many torrents.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_empty")]
     pub imdb: String,
 }
 
@@ -388,6 +388,11 @@ fn num_from_any<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
     })
 }
 
+/// The Top 100 lists have `null` instead of an IMDb ID for some torrents.
+fn null_as_empty<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Option::deserialize(d)?.unwrap_or_default())
+}
+
 fn str_or_num<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     Ok(match StrOrNum::deserialize(d)? {
         StrOrNum::S(s) => s,
@@ -402,7 +407,7 @@ mod tests {
     #[test]
     fn parses_string_and_number_fields() {
         let search = r#"[{"id":"5316077","name":"A","info_hash":"C39FE3EEFBDB62DA9C27EB6398FF4A7D2E26E7AB","leechers":"1","seeders":"12","size":"183567938","username":"u","added":"1264712003"}]"#;
-        let top = r#"[{"id":85143823,"name":"B","info_hash":"CD59B1F9163C7815477C1CC9340389AB0D82C934","leechers":2321,"seeders":8730,"size":2320887181,"username":"u","added":1795519359}]"#;
+        let top = r#"[{"id":85143823,"name":"B","info_hash":"CD59B1F9163C7815477C1CC9340389AB0D82C934","leechers":2321,"seeders":8730,"size":2320887181,"username":"u","added":1795519359,"imdb":null}]"#;
         let a: Vec<TorrentResult> = serde_json::from_str(search).unwrap();
         let b: Vec<TorrentResult> = serde_json::from_str(top).unwrap();
         assert_eq!((a[0].id.as_str(), a[0].seeders, a[0].size), ("5316077", 12, 183567938));
