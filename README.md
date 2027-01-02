@@ -15,11 +15,12 @@ cargo build --release
 
 ```bash
 # Requires Rust (rustup) and the Xcode Command Line Tools (xcode-select --install).
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
 ./scripts/bundle-macos.sh                      # "Movie Torrent.app" and a .dmg in target/macos
 open "target/macos/Movie Torrent.app"
 ```
 
-Requires macOS 13 or later. The app is built for the architecture of the Mac it is built on, and is only signed ad hoc: on another Mac, macOS warns about an unidentified developer the first time it is opened.
+Requires macOS 13 or later. The app runs on both Apple Silicon and Intel Macs. It is only signed ad hoc: on another Mac, macOS blocks it the first time, until you click **Open Anyway** in System Settings → Privacy & Security.
 
 ## Features
 
